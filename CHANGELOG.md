@@ -3,11 +3,11 @@
 Notable changes, newest first. This project follows [semantic versioning](https://semver.org):
 while it is `0.x`, a minor bump may contain breaking changes, and those are called out here.
 
-## [0.13.0] — 2026-09-01
+## [0.13.0] — 2026-12-06
 
 TCGPlayer opened its Palworld category, and the cards that arrived through the stopgap
 source can now meet it: one run merges a whole game's rows into the marketplace's, matched
-by collector number.
+by collector number. Also clears three months of accumulated dependency advisories.
 
 **No schema migration** — a clean drop-in on 0.12.0.
 
@@ -28,6 +28,22 @@ by collector number.
 ### Fixed
 
 - Removed a zero-byte file accidentally committed with the Palworld source.
+
+### Security
+
+- **58 of 61 open Dependabot advisories cleared.** In the runtime image: `nodemailer`
+  9.0.5 → **10.6.4** (a major; its only breaking change is requiring Node 20, and the image
+  runs 24 — it now ships its own types, so `@types/nodemailer` is gone), `fastify` 5.12.8,
+  `fast-uri` 3.1.9 / 4.2.4, `@nestjs/platform-fastify` 11.2.12, `zod` 4.6.7, `js-yaml`
+  5.5.1. In the build and test toolchain only: `vite` 6.4.6, `vitest` 4.1.12, `seroval`
+  1.8.6, `source-map-js` 1.3.0, `brace-expansion` 1.1.22, `js-yaml` 4.3.3. Everything
+  else moved to the newest release inside its existing range.
+- **Three remain, deliberately.** `deepmerge-ts` 7.1.5 and `effect` 3.21.0 are exact-pinned
+  by Prisma's config loader, which only ever reads this project's own `prisma.config` —
+  never untrusted input — and even Prisma 7 still pins a vulnerable `effect`. `glob` 13.0.6
+  is exact-pinned by `@nestjs/cli` 11, a build tool that does not ship in the image.
+  Forcing any of them under an exact pin risks breaking `migrate deploy` at container start
+  or the build, for advisories whose preconditions do not hold here.
 
 ## [0.12.0] — 2026-08-22
 

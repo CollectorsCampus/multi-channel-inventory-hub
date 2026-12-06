@@ -14,12 +14,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@hub/connector-sdk": "workspace:*",
-    "@hub/catalog-tcgcsv": "workspace:*"
+    "@hub/catalog-tcgcsv": "workspace:*",
+    "@hub/connector-sdk": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24.13.3",
+    "@types/node": "^24.19.4",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   }
 }

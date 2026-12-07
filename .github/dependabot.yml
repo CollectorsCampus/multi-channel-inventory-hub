@@ -62,6 +62,12 @@ updates:
       # stabilises. (Assessed 2026-08-12, PR #95.)
       - dependency-name: '@tanstack/react-table'
         update-types: [version-update:semver-major]
+      # @types/node follows the runtime, not the registry: the Dockerfile pins
+      # node:24, so types for a newer Node describe APIs that are not there and
+      # code compiles, then fails at run time. Move it with the base image.
+      # (PR #160 proposed 26, refused 2026-12-06.)
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
 
   # ---------------------------------------------------------------------------
   # GitHub Actions. This is the one that already bit us: every action was

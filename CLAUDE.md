@@ -1650,7 +1650,10 @@ work. Tags `0.13.0`, `0.13` and `latest` all at digest `sha256:a05c7791…`, rep
   `effect` under `@prisma/config` 6.19.3 (Prisma 6's last; even Prisma 7's config pins a
   vulnerable `effect`), and `glob` 13 under `@nestjs/cli` 11 (build-only, not in the
   image). Each only ever reads our own config or source. Clear them with the Prisma 7 and
-  Nest CLI 12 majors, deliberately.
+  Nest CLI 12 majors, deliberately. **Dependabot shows 7 open, not 3**: the rescan on
+  merge filed four more against that same `glob@13.0.6` and the `minimatch@10.2.6` it pulls
+  — one root, five alerts. The image ships only `glob@14.0.8` / `minimatch@11.0.10`, both
+  patched, so count roots rather than alerts before deciding anything regressed.
 - **`@types/node` majors are on the ignore list** — #160 proposed 26 against the `node:24`
   runtime, the same refusal as v0.4.0.
 

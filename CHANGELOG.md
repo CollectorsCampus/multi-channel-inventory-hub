@@ -5,6 +5,8 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-14
+
 Link what the TCGPlayer comparison could not, and send pull sheets from the browser.
 
 **No schema migration.**

@@ -1628,7 +1628,7 @@ is the operator's call, not a verification step.
 None. Everything through **#190** is on `main` and released as **v0.16.0** (one
 migration, `channel_exports`). The operator runs **TCGPlayer Pro with in-store kiosks**,
 so TCGPlayer is a live sales channel; the Palworld game merge is benched. Releases take a
-**minor** bump each while iterating (0.17.0 next). Earlier notes below describe earlier
+**patch** bump each while iterating fast (0.16.2 next). Earlier notes below describe earlier
 states and are kept for what they explain.
 
 ### v0.16.0 (2026-12-14) — the export extension, the daily summary, quieter oversells

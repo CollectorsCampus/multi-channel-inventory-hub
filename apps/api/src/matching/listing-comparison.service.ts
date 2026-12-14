@@ -1,8 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { hasCapability, type ImportProblem } from '@hub/connector-sdk';
+import { hasCapability, type ChannelListing, type ImportProblem } from '@hub/connector-sdk';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChannelContextFactory } from '../connectors/channel-context.service';
 import { pickAttribution } from '../catalog/catalog.service';
+import { MinIntervalLimiter, intervalFor } from '../catalog/rate-limiter';
+import { crossLink, type CrossLinkItem } from './cross-link';
 import {
   NON_SINGLE_CONDITIONS,
   compareListings,
@@ -40,8 +42,55 @@ export interface ComparisonReport extends CompareResult {
  * nothing here writes: a comparison the operator only meant to read must never
  * have moved anything.
  */
+/** Storefront listings read per page, and the most pages a run will read. */
+const CROSS_PAGE_SIZE = 250;
+const CROSS_MAX_PAGES = 40;
+/** Live quantities are asked for in batches this size, as reconciliation does. */
+const LIVE_BATCH = 100;
+
+export interface CrossLinkListing {
+  externalListingId: string;
+  title: string;
+  sku?: string;
+  /** What the channel shows now, where it can say. Linking replaces it with the hub's count. */
+  quantity?: number;
+  price?: number;
+  confidence: 'certain' | 'probable' | 'possible';
+  reason: string;
+  detail: string;
+  /** Resembles another item at least as well. */
+  contested: boolean;
+}
+
+export interface CrossLinkRow {
+  inventoryItemId: string;
+  name: string;
+  setName: string | null;
+  onHand: number;
+  /** The listing that brought the item here, on the channel it was linked from. */
+  fromListingId: string;
+  status: 'proposed' | 'ambiguous';
+  listings: CrossLinkListing[];
+}
+
+export interface CrossLinkReport {
+  channel: { id: string; name: string };
+  from: { id: string; name: string };
+  /** Items linked on the first channel and not yet on this one. */
+  checked: number;
+  /** Items linked on both already — nothing to do. */
+  alreadyLinked: number;
+  listingsScanned: number;
+  /** Whether `quantity` was available at all; a channel that cannot report it leaves it absent. */
+  quantitiesKnown: boolean;
+  rows: CrossLinkRow[];
+  notFound: number;
+}
+
 @Injectable()
 export class ListingComparisonService {
+  private readonly limiter = new MinIntervalLimiter();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly channels: ChannelContextFactory,
@@ -250,5 +299,184 @@ export class ListingComparisonService {
       onHand: row.quantityOnHand,
       linkedListingId: row.allocations[0]?.externalListingId ?? null,
     }));
+  }
+
+  /**
+   * Find this channel's listings for items already linked on another channel.
+   *
+   * Reads only. The other channel is the one a comparison has just linked —
+   * TCGPlayer — and this one is a storefront that can list what it sells.
+   * Linking a proposal goes through `/match/link-item` like any other link.
+   */
+  async crossLink(channelInstanceId: string, fromChannelId: string): Promise<CrossLinkReport> {
+    if (fromChannelId === channelInstanceId) {
+      throw new BadRequestException('Pick a different channel to find these items on.');
+    }
+
+    const from = await this.prisma.channelInstance.findUnique({
+      where: { id: fromChannelId },
+      select: { id: true, displayName: true },
+    });
+    if (!from) throw new BadRequestException(`Channel ${fromChannelId} not found.`);
+
+    const { connector, ctx, displayName } = await this.channels.resolve(channelInstanceId);
+    if (!hasCapability(connector.capabilities, 'listing.enumerate')) {
+      throw new BadRequestException(
+        `"${displayName}" cannot list what it already sells, so there is nothing to search.`,
+      );
+    }
+
+    const linkedThere = await this.prisma.channelAllocation.findMany({
+      where: { channelInstanceId: fromChannelId, externalListingId: { not: null } },
+      select: {
+        externalListingId: true,
+        inventoryItem: {
+          select: {
+            id: true,
+            quantityOnHand: true,
+            allocations: {
+              where: { channelInstanceId, externalListingId: { not: null } },
+              select: { id: true },
+            },
+            sku: {
+              select: {
+                id: true,
+                condition: true,
+                printing: true,
+                language: true,
+                catalogItem: {
+                  select: {
+                    name: true,
+                    setName: true,
+                    game: true,
+                    externalRefs: { select: { source: true, externalId: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const pending = linkedThere.filter((row) => row.inventoryItem.allocations.length === 0);
+    const alreadyLinked = linkedThere.length - pending.length;
+
+    const listings: ChannelListing[] = [];
+    if (pending.length > 0) {
+      const gap = intervalFor(connector.rateLimit);
+      let cursor: string | undefined;
+      let pages = 0;
+      do {
+        if (++pages > CROSS_MAX_PAGES) {
+          // Refused, not truncated: a partial scan would report items as missing
+          // from the storefront that are simply on a page never read.
+          throw new BadRequestException(
+            `"${displayName}" has more than ${CROSS_MAX_PAGES * CROSS_PAGE_SIZE} listings, ` +
+              `more than one run will read.`,
+          );
+        }
+        const page = await this.limiter.run(connector.key, gap, () =>
+          connector.enumerateListings!(ctx, {
+            limit: CROSS_PAGE_SIZE,
+            ...(cursor !== undefined ? { cursor } : {}),
+          }),
+        );
+        listings.push(...page.listings);
+        cursor = page.nextCursor;
+      } while (cursor !== undefined);
+    }
+
+    const channelLinked = await this.prisma.channelAllocation.findMany({
+      where: { channelInstanceId, externalListingId: { not: null } },
+      select: { externalListingId: true },
+    });
+    const taken = new Set(channelLinked.map((row) => row.externalListingId!));
+
+    const items: CrossLinkItem[] = pending.map(({ inventoryItem: item }) => {
+      const catalog = item.sku.catalogItem;
+      const externalIds: Record<string, string> = { hub: item.sku.id };
+      for (const ref of catalog.externalRefs) externalIds[ref.source] = ref.externalId;
+      return {
+        target: {
+          id: item.id,
+          name: catalog.name,
+          ...(catalog.setName ? { setName: catalog.setName } : {}),
+          ...(catalog.game ? { game: catalog.game } : {}),
+          externalIds,
+          skuId: item.sku.id,
+        },
+        condition: item.sku.condition,
+        printing: item.sku.printing,
+        language: item.sku.language,
+      };
+    });
+
+    const { proposals, notFound } = crossLink(listings, items, taken);
+
+    // What the storefront shows now, for every listing offered — linking sets it
+    // to the hub's count, and the operator should see both before choosing.
+    const live = new Map<string, { quantity: number; price?: number }>();
+    const quantitiesKnown = hasCapability(connector.capabilities, 'reconcile');
+    if (quantitiesKnown) {
+      const ids = [
+        ...new Set(proposals.flatMap((p) => p.matches.map((m) => m.listing.externalListingId))),
+      ];
+      const gap = intervalFor(connector.rateLimit);
+      for (let i = 0; i < ids.length; i += LIVE_BATCH) {
+        const batch = ids.slice(i, i + LIVE_BATCH);
+        const states = await this.limiter.run(connector.key, gap, () =>
+          connector.fetchLiveState!(ctx, batch),
+        );
+        for (const state of states) {
+          live.set(state.externalListingId, {
+            quantity: state.quantity,
+            ...(state.price !== undefined ? { price: state.price } : {}),
+          });
+        }
+      }
+    }
+
+    const pendingById = new Map(pending.map((row) => [row.inventoryItem.id, row]));
+    const rows: CrossLinkRow[] = proposals.map((proposal) => {
+      const row = pendingById.get(proposal.itemId)!;
+      const item = row.inventoryItem;
+      return {
+        inventoryItemId: item.id,
+        name: item.sku.catalogItem.name,
+        setName: item.sku.catalogItem.setName,
+        onHand: item.quantityOnHand,
+        fromListingId: row.externalListingId!,
+        status: proposal.status,
+        listings: proposal.matches.map(({ listing, candidate, contested }) => {
+          const state = live.get(listing.externalListingId);
+          const price = state?.price ?? listing.price;
+          return {
+            externalListingId: listing.externalListingId,
+            title: listing.title,
+            ...(listing.sku ? { sku: listing.sku } : {}),
+            ...(state ? { quantity: state.quantity } : {}),
+            ...(price !== undefined ? { price } : {}),
+            confidence: candidate.confidence,
+            reason: candidate.reason,
+            detail: candidate.detail,
+            contested,
+          };
+        }),
+      };
+    });
+
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+
+    return {
+      channel: { id: channelInstanceId, name: displayName },
+      from: { id: from.id, name: from.displayName },
+      checked: pending.length,
+      alreadyLinked,
+      listingsScanned: listings.length,
+      quantitiesKnown,
+      rows,
+      notFound: notFound.length,
+    };
   }
 }

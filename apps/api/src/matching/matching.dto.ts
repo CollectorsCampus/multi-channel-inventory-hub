@@ -153,3 +153,14 @@ export class LinkItemDto {
   @Min(0)
   price?: number;
 }
+
+export class CrossLinkDto {
+  @ApiProperty({
+    description:
+      'The channel whose linked items to look for here — usually the TCGPlayer channel a ' +
+      'comparison just linked.',
+  })
+  @IsString()
+  @MaxLength(64)
+  fromChannelId!: string;
+}

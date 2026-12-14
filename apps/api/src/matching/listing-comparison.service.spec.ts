@@ -343,4 +343,111 @@ describeDb('ListingComparisonService', () => {
     const report = await compare('all');
     expect(report.summary).toMatchObject({ rows: 4, outOfScope: 0 });
   });
+
+  /**
+   * The storefront side: items the comparison linked on TCGPlayer, looked for
+   * among a Shopify-shaped channel's listings. Reads only — the count beside
+   * each listing is what linking would replace.
+   */
+  it('finds the storefront listing for a TCGPlayer-linked item, with its live count', async () => {
+    const bundle = await seedBundle();
+    const playmat = await seedPlaymat();
+    await matching.linkItem(channelId, {
+      externalListingId: '5550001',
+      inventoryItemId: bundle.inventoryItemId,
+    });
+    await matching.linkItem(channelId, {
+      externalListingId: '5550002',
+      inventoryItemId: playmat.inventoryItemId,
+    });
+
+    const shop = await prisma.channelInstance.create({
+      data: { connectorKey: 'shopify', displayName: 'Web Store', config: '{}' },
+    });
+    // Already linked on the storefront: counted, not offered again.
+    await prisma.channelAllocation.create({
+      data: {
+        inventoryItemId: playmat.inventoryItemId,
+        channelInstanceId: shop.id,
+        mode: 'pooled',
+        externalListingId: 'gid://shopify/ProductVariant/9',
+      },
+    });
+
+    const storefront = {
+      key: 'shopify',
+      capabilities: ['listing.enumerate', 'reconcile'],
+      enumerateListings: vi.fn(async (_ctx: Ctx, request: { cursor?: string }) =>
+        request.cursor === undefined
+          ? {
+              listings: [
+                {
+                  externalListingId: 'gid://shopify/ProductVariant/1',
+                  title: 'Pokémon TCG: Phantasmal Flames Booster Bundle - Default Title',
+                  price: 3499,
+                },
+                { externalListingId: 'gid://shopify/ProductVariant/2', title: 'Binder' },
+              ],
+              nextCursor: 'page-2',
+            }
+          : {
+              listings: [
+                {
+                  externalListingId: 'gid://shopify/ProductVariant/9',
+                  title: 'Ultra PRO Playmat - Charizard',
+                },
+              ],
+            },
+      ),
+      fetchLiveState: vi.fn(async (_ctx: Ctx, ids: string[]) =>
+        ids.map((id) => ({ externalListingId: id, quantity: 11, price: 3499, active: true })),
+      ),
+    };
+    const service = new ListingComparisonService(
+      prisma as unknown as PrismaService,
+      {
+        resolve: vi.fn(async () => ({
+          connector: storefront,
+          ctx: { channelInstanceId: shop.id } as Ctx,
+          displayName: 'Web Store',
+          enabled: true,
+        })),
+      } as unknown as ChannelContextFactory,
+    );
+
+    const report = await service.crossLink(shop.id, channelId);
+
+    expect(report).toMatchObject({
+      checked: 1,
+      alreadyLinked: 1,
+      listingsScanned: 3,
+      quantitiesKnown: true,
+      notFound: 0,
+    });
+    expect(report.rows).toEqual([
+      expect.objectContaining({
+        inventoryItemId: bundle.inventoryItemId,
+        onHand: 4,
+        fromListingId: '5550001',
+        status: 'proposed',
+        listings: [
+          expect.objectContaining({
+            externalListingId: 'gid://shopify/ProductVariant/1',
+            quantity: 11,
+            price: 3499,
+            confidence: 'possible',
+          }),
+        ],
+      }),
+    ]);
+    // Only the offered listing is asked about, and nothing was written.
+    expect(storefront.fetchLiveState).toHaveBeenCalledWith(expect.anything(), [
+      'gid://shopify/ProductVariant/1',
+    ]);
+    expect(await prisma.channelAllocation.count({ where: { channelInstanceId: shop.id } })).toBe(1);
+  });
+
+  it('refuses to look for a channel’s items on that same channel', async () => {
+    await expect(comparison.crossLink(channelId, channelId)).rejects.toThrow(/different channel/);
+  });
 });

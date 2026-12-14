@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { formatPrice, useSetLedgerQuantity } from '../api/inventory';
+import { CrossChannelLinks } from './CrossChannelLinks';
 import {
   useCompareExport,
   useConfirmMatches,
@@ -184,6 +185,8 @@ function ComparisonResult({
           onLinked={onLinked}
         />
       )}
+
+      <CrossChannelLinks fromChannelId={channelId} />
 
       {unmatched.length > 0 && (
         <details>

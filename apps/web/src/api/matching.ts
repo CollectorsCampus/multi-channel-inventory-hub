@@ -259,3 +259,50 @@ export function useLinkItem(channelInstanceId: string) {
     },
   });
 }
+
+/** One storefront listing offered for a hub item. */
+export interface CrossLinkListing {
+  externalListingId: string;
+  title: string;
+  sku?: string;
+  /** What the channel shows now. Linking replaces it with the hub's count. */
+  quantity?: number;
+  price?: number;
+  confidence: 'certain' | 'probable' | 'possible';
+  reason: string;
+  detail: string;
+  /** Resembles another item at least as well. */
+  contested: boolean;
+}
+
+export interface CrossLinkRow {
+  inventoryItemId: string;
+  name: string;
+  setName: string | null;
+  onHand: number;
+  fromListingId: string;
+  status: 'proposed' | 'ambiguous';
+  listings: CrossLinkListing[];
+}
+
+export interface CrossLinkReport {
+  channel: { id: string; name: string };
+  from: { id: string; name: string };
+  checked: number;
+  alreadyLinked: number;
+  listingsScanned: number;
+  quantitiesKnown: boolean;
+  rows: CrossLinkRow[];
+  notFound: number;
+}
+
+/** Look for the items linked on `fromChannelId` among this channel's listings. Reads only. */
+export function useCrossLink(channelInstanceId: string) {
+  return useMutation({
+    mutationFn: (fromChannelId: string) =>
+      apiFetch<CrossLinkReport>(`/channels/${channelInstanceId}/match/cross-link`, {
+        method: 'POST',
+        body: JSON.stringify({ fromChannelId }),
+      }),
+  });
+}

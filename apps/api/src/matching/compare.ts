@@ -72,6 +72,11 @@ export interface LinkedAllocation {
   setName: string | null;
   condition: string;
   onHand: number;
+  /**
+   * Other channels this item drives a listing on. A count set from this file
+   * is pushed to every one of them, so the operator is told before, not after.
+   */
+  alsoOn: string[];
 }
 
 /** A ledger item in scope, for the "held here, absent there" half. */
@@ -127,7 +132,13 @@ export interface CompareRow {
   platformPrice?: number;
   status: CompareStatus;
   /** For `linked`: the item the listing is linked to. */
-  item?: { inventoryItemId: string; name: string; setName: string | null; onHand: number };
+  item?: {
+    inventoryItemId: string;
+    name: string;
+    setName: string | null;
+    onHand: number;
+    alsoOn: string[];
+  };
   /** For `linked`: the platform and the ledger disagree on how many there are. */
   quantityDiffers?: boolean;
   /** For `proposed` and `ambiguous`: the best-evidence candidates, best first. */
@@ -212,6 +223,7 @@ export function compareListings(input: {
           name: link.name,
           setName: link.setName,
           onHand: link.onHand,
+          alsoOn: link.alsoOn,
         },
         quantityDiffers: link.onHand !== listing.quantity,
         candidates: [],

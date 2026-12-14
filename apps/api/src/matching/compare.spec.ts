@@ -66,6 +66,7 @@ describe('compareListings', () => {
       setName: 'ME02: Phantasmal Flames',
       condition: 'SEALED',
       onHand: 7,
+      alsoOn: ['Collector Store (shopify)'],
     };
 
     const result = run({ linked: [linked] });
@@ -73,7 +74,8 @@ describe('compareListings', () => {
     expect(result.rows[0]).toMatchObject({
       status: 'linked',
       platformQuantity: 4,
-      item: { inventoryItemId: 'inv-1', onHand: 7 },
+      // Named so the operator knows a count set here reaches that storefront.
+      item: { inventoryItemId: 'inv-1', onHand: 7, alsoOn: ['Collector Store (shopify)'] },
       quantityDiffers: true,
     });
     expect(result.summary).toMatchObject({ linked: 1, differing: 1 });
@@ -94,6 +96,7 @@ describe('compareListings', () => {
           setName: null,
           condition: 'SEALED',
           onHand: 4,
+          alsoOn: [],
         },
       ],
     });

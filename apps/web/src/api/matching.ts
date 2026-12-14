@@ -190,7 +190,14 @@ export interface CompareRow {
   platformQuantity: number;
   platformPrice?: number;
   status: CompareStatus;
-  item?: { inventoryItemId: string; name: string; setName: string | null; onHand: number };
+  item?: {
+    inventoryItemId: string;
+    name: string;
+    setName: string | null;
+    onHand: number;
+    /** Other channels this item drives a listing on — a count set here reaches them too. */
+    alsoOn: string[];
+  };
   quantityDiffers?: boolean;
   candidates: CompareCandidate[];
 }

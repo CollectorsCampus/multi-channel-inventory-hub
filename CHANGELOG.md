@@ -3,6 +3,26 @@
 Notable changes, newest first. This project follows [semantic versioning](https://semver.org):
 while it is `0.x`, a minor bump may contain breaking changes, and those are called out here.
 
+## [0.14.1] — 2026-12-13
+
+Linking a whole TCGPlayer export no longer takes a click per row.
+
+**No schema migration** — a clean drop-in on 0.14.0.
+
+### Changed
+
+- **Compare & link listings: tick and link in one go.** Every proposed row has a checkbox,
+  each table a select-all, and a **Link selected (N)** bar stays pinned to the bottom of the
+  screen while you scroll. It asks once, shows its progress, and names any listing it could
+  not link while the rest still land. A row matching several products is ticked by picking
+  its product, so select-all never chooses between them for you, and a row whose item
+  already drives another listing cannot be ticked.
+
+### Fixed
+
+- The comparison tables wrap long product names instead of pushing the "In the hub" column
+  off the edge of the card.
+
 ## [0.14.0] — 2026-12-13
 
 TCGPlayer's listings can finally be linked. TCGPlayer has no seller API, so its pricing

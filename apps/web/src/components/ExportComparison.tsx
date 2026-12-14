@@ -152,7 +152,7 @@ function ComparisonResult({
             another channel (Shopify), that channel is updated to match — which is usually the
             point, but check the figure first.
           </p>
-          <table className="compact">
+          <table className="compact compare-table">
             <thead>
               <tr>
                 <th>Product</th>
@@ -175,40 +175,14 @@ function ComparisonResult({
         </details>
       )}
 
-      {proposed.length > 0 && (
-        <details open>
-          <summary>
-            {proposed.length} listing{proposed.length === 1 ? '' : 's'} with one exact match in the
-            hub
-          </summary>
-          <BulkLink
-            channelId={channelId}
-            rows={proposed}
-            linkedNow={linkedNow}
-            onLinked={onLinked}
-          />
-          <ProposalTable
-            channelId={channelId}
-            rows={proposed}
-            linkedNow={linkedNow}
-            onLinked={onLinked}
-          />
-        </details>
-      )}
-
-      {ambiguous.length > 0 && (
-        <details open>
-          <summary>
-            {ambiguous.length} listing{ambiguous.length === 1 ? '' : 's'} matching more than one
-            product — pick the right one
-          </summary>
-          <ProposalTable
-            channelId={channelId}
-            rows={ambiguous}
-            linkedNow={linkedNow}
-            onLinked={onLinked}
-          />
-        </details>
+      {(proposed.length > 0 || ambiguous.length > 0) && (
+        <LinkPicker
+          channelId={channelId}
+          proposed={proposed}
+          ambiguous={ambiguous}
+          linkedNow={linkedNow}
+          onLinked={onLinked}
+        />
       )}
 
       {unmatched.length > 0 && (
@@ -220,7 +194,7 @@ function ComparisonResult({
             No item or catalogue product has this exact name. Take the item in on the Intake screen
             (or ingest its set on Catalog), then compare again.
           </p>
-          <table className="compact">
+          <table className="compact compare-table">
             <thead>
               <tr>
                 <th>TCGPlayer product</th>
@@ -251,7 +225,7 @@ function ComparisonResult({
             {report.hubOnly.length} item{report.hubOnly.length === 1 ? '' : 's'} in stock here but
             not in this export
           </summary>
-          <table className="compact">
+          <table className="compact compare-table">
             <thead>
               <tr>
                 <th>Item</th>
@@ -292,7 +266,7 @@ function ComparisonResult({
           <summary>
             {agreeing.length} linked listing{agreeing.length === 1 ? '' : 's'} that agree
           </summary>
-          <table className="compact">
+          <table className="compact compare-table">
             <tbody>
               {agreeing.map((row) => (
                 <tr key={row.externalListingId}>
@@ -391,56 +365,6 @@ function DifferenceRow({
   );
 }
 
-function ProposalTable({
-  channelId,
-  rows,
-  linkedNow,
-  onLinked,
-}: {
-  channelId: string;
-  rows: CompareRow[];
-  linkedNow: Record<string, string>;
-  onLinked: (externalListingId: string, label: string) => void;
-}) {
-  return (
-    <table className="compact">
-      <thead>
-        <tr>
-          <th>TCGPlayer product</th>
-          <th className="num">Qty</th>
-          <th>In the hub</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.externalListingId}>
-            <td>
-              <ListingCell row={row} />
-            </td>
-            <td className="num">{row.platformQuantity}</td>
-            <td colSpan={2}>
-              {linkedNow[row.externalListingId] ? (
-                <span className="outcome-ok">Linked to {linkedNow[row.externalListingId]}</span>
-              ) : (
-                row.candidates.map((candidate) => (
-                  <CandidateLine
-                    key={`${candidate.catalogItemId}-${candidate.inventoryItemId ?? ''}`}
-                    channelId={channelId}
-                    row={row}
-                    candidate={candidate}
-                    onLinked={onLinked}
-                  />
-                ))
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 function describeCandidate(candidate: CompareCandidate): string {
   const where = [candidate.setName, candidate.game].filter(Boolean).join(' · ');
   const evidence = candidate.evidence === 'name-and-set' ? 'same name and set' : 'same name only';
@@ -451,229 +375,369 @@ function describeCandidate(candidate: CompareCandidate): string {
   return [where, evidence, held].filter(Boolean).join(' · ');
 }
 
-function CandidateLine({
-  channelId,
-  row,
-  candidate,
-  onLinked,
-}: {
-  channelId: string;
-  row: CompareRow;
-  candidate: CompareCandidate;
-  onLinked: (externalListingId: string, label: string) => void;
-}) {
-  const link = useLinkOne(channelId);
-
-  return (
-    <div className="inline-form" style={{ justifyContent: 'space-between' }}>
-      <span>
-        <span className="cell-title">{candidate.name}</span>
-        <span className="cell-sub">{describeCandidate(candidate)}</span>
-        {candidate.alreadyLinkedTo && (
-          <span className="cell-sub severity-warning">
-            Already linked to listing <code>{candidate.alreadyLinkedTo}</code> — one item can drive
-            one TCGPlayer listing.
-          </span>
-        )}
-      </span>
-      {!candidate.alreadyLinkedTo && (
-        <button
-          type="button"
-          className="ghost"
-          disabled={link.isPending}
-          onClick={() =>
-            link.mutate(
-              { row, candidate },
-              { onSuccess: () => onLinked(row.externalListingId, candidate.name) },
-            )
-          }
-        >
-          {link.isPending ? 'Linking…' : 'Link'}
-        </button>
-      )}
-      {link.isError && <p className="error">{(link.error as Error).message}</p>}
-    </div>
-  );
+/** Whether a candidate can be linked at all from this row. */
+function linkable(row: CompareRow, candidate: CompareCandidate): boolean {
+  if (candidate.alreadyLinkedTo) return false;
+  if (candidate.kind === 'inventory') return candidate.inventoryItemId !== undefined;
+  return candidate.attribution !== undefined && row.condition !== undefined;
 }
 
-/**
- * Link one row to one candidate, through whichever path fits it.
- *
- * A held item links by its id. A catalogue product the hub does not hold yet
- * goes through `confirm`, which re-verifies the product with its source and
- * creates the SKU the row describes — at zero stock, since linking credits none.
- * Either way the allocation takes TCGPlayer's current price, so the next price
- * download changes nothing until a price is deliberately changed here.
- */
-function useLinkOne(channelId: string) {
-  const linkItem = useLinkItem(channelId);
-  const confirm = useConfirmMatches(channelId);
-
-  const mutate = (
-    { row, candidate }: { row: CompareRow; candidate: CompareCandidate },
-    options: { onSuccess: () => void },
-  ) => {
-    const price = row.platformPrice !== undefined ? { price: row.platformPrice } : {};
-
-    if (candidate.kind === 'inventory' && candidate.inventoryItemId) {
-      linkItem.mutate(
-        {
-          externalListingId: row.externalListingId,
-          inventoryItemId: candidate.inventoryItemId,
-          ...price,
-        },
-        options,
-      );
-      return;
-    }
-
-    if (!candidate.attribution || !row.condition) return;
-    confirm.mutate(
-      {
-        links: [
-          {
-            externalListingId: row.externalListingId,
-            sourceKey: candidate.attribution.sourceKey,
-            sourceId: candidate.attribution.sourceId,
-            condition: row.condition,
-            ...(row.printing ? { printing: row.printing } : {}),
-            ...(row.language ? { language: row.language } : {}),
-            ...price,
-          },
-        ],
-      },
-      {
-        onSuccess: (result) => {
-          // `confirm` reports a refused link as a problem, not an error.
-          if (result.problems.length === 0) options.onSuccess();
-        },
-      },
-    );
-  };
-
-  const problem = confirm.data?.problems[0]?.message;
-  return {
-    mutate,
-    isPending: linkItem.isPending || confirm.isPending,
-    isError: linkItem.isError || confirm.isError || problem !== undefined,
-    error: (linkItem.error ??
-      confirm.error ??
-      (problem ? new Error(problem) : null)) as Error | null,
-  };
-}
+/** Confirmation re-verifies each product with its source; batches keep each request short. */
+const CONFIRM_BATCH = 25;
 
 /**
- * Link every single-candidate row whose name *and* set agree, in one go.
+ * Tick the rows to link, then link them in one go.
  *
- * Offered only for the strongest evidence this comparison has: TCGPlayer's own
- * catalogue name and set, character for character, against ours. A name-only
- * match or a tie is never bulk-linked — those wait for a person. Run one at a
- * time, so a refusal on one row leaves the rest standing and is reported.
+ * One selection spans both tables. A row with one match is ticked as-is; a row
+ * with several needs its product chosen first, and ticking one before choosing
+ * does nothing — picking for the operator is exactly what a tie must not do.
+ * Nothing is linked until the confirmation is clicked, and the run reports each
+ * refusal by name while the rest still land.
  */
-function BulkLink({
+function LinkPicker({
   channelId,
-  rows,
+  proposed,
+  ambiguous,
   linkedNow,
   onLinked,
 }: {
   channelId: string;
-  rows: CompareRow[];
+  proposed: CompareRow[];
+  ambiguous: CompareRow[];
   linkedNow: Record<string, string>;
   onLinked: (externalListingId: string, label: string) => void;
 }) {
   const linkItem = useLinkItem(channelId);
   const confirm = useConfirmMatches(channelId);
+
+  // Listing id → chosen candidate index. Present means ticked.
+  const [selected, setSelected] = useState<Record<string, number>>({});
+  // For ambiguous rows: the candidate picked, whether or not the row is ticked.
+  const [picked, setPicked] = useState<Record<string, number>>({});
   const [armed, setArmed] = useState(false);
-  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [failures, setFailures] = useState<string[]>([]);
 
-  const eligible = rows.filter((row) => {
-    const candidate = row.candidates[0];
-    return (
-      !linkedNow[row.externalListingId] &&
-      row.candidates.length === 1 &&
-      candidate !== undefined &&
-      candidate.evidence === 'name-and-set' &&
-      !candidate.alreadyLinkedTo
-    );
-  });
+  const open = (row: CompareRow) => !linkedNow[row.externalListingId];
 
-  if (eligible.length === 0 && failures.length === 0) return null;
+  /** The candidate a row would link to if ticked, or undefined if none can be. */
+  const choiceFor = (row: CompareRow): number | undefined => {
+    const index = row.status === 'proposed' ? 0 : picked[row.externalListingId];
+    if (index === undefined) return undefined;
+    const candidate = row.candidates[index];
+    return candidate && linkable(row, candidate) ? index : undefined;
+  };
 
-  const run = async () => {
-    setRunning(true);
-    const failed: string[] = [];
-    for (const row of eligible) {
-      const candidate = row.candidates[0]!;
-      const price = row.platformPrice !== undefined ? { price: row.platformPrice } : {};
-      try {
-        if (candidate.kind === 'inventory' && candidate.inventoryItemId) {
-          await linkItem.mutateAsync({
-            externalListingId: row.externalListingId,
-            inventoryItemId: candidate.inventoryItemId,
-            ...price,
-          });
-        } else if (candidate.attribution && row.condition) {
-          const result = await confirm.mutateAsync({
-            links: [
-              {
-                externalListingId: row.externalListingId,
-                sourceKey: candidate.attribution.sourceKey,
-                sourceId: candidate.attribution.sourceId,
-                condition: row.condition,
-                ...(row.printing ? { printing: row.printing } : {}),
-                ...(row.language ? { language: row.language } : {}),
-                ...price,
-              },
-            ],
-          });
-          if (result.problems.length > 0) throw new Error(result.problems[0]!.message);
-        } else {
-          continue;
-        }
-        onLinked(row.externalListingId, candidate.name);
-      } catch (error) {
-        failed.push(`${row.title}: ${(error as Error).message}`);
-      }
-    }
-    setFailures(failed);
-    setRunning(false);
+  const selectable = (rows: CompareRow[]) =>
+    rows.filter((row) => open(row) && choiceFor(row) !== undefined);
+
+  const toggle = (row: CompareRow, on: boolean) => {
+    const choice = choiceFor(row);
+    setSelected((prev) => {
+      const next = { ...prev };
+      if (on && choice !== undefined) next[row.externalListingId] = choice;
+      else delete next[row.externalListingId];
+      return next;
+    });
     setArmed(false);
   };
 
+  const setAll = (rows: CompareRow[], on: boolean) => {
+    setSelected((prev) => {
+      const next = { ...prev };
+      for (const row of selectable(rows)) {
+        if (on) next[row.externalListingId] = choiceFor(row)!;
+        else delete next[row.externalListingId];
+      }
+      return next;
+    });
+    setArmed(false);
+  };
+
+  const pick = (row: CompareRow, index: number) => {
+    setPicked((prev) => ({ ...prev, [row.externalListingId]: index }));
+    // Picking a product is the decision; tick the row with it.
+    setSelected((prev) => ({ ...prev, [row.externalListingId]: index }));
+    setArmed(false);
+  };
+
+  const rowsById = new Map([...proposed, ...ambiguous].map((r) => [r.externalListingId, r]));
+  const queue = Object.entries(selected)
+    .map(([id, index]) => ({ row: rowsById.get(id)!, index }))
+    .filter(({ row }) => row && open(row));
+
+  const run = async () => {
+    setArmed(false);
+    setFailures([]);
+    const failed: string[] = [];
+    let done = 0;
+    setProgress({ done, total: queue.length });
+
+    const priceOf = (row: CompareRow) =>
+      row.platformPrice !== undefined ? { price: row.platformPrice } : {};
+    const finish = (row: CompareRow, label: string) => {
+      onLinked(row.externalListingId, label);
+      setSelected((prev) => {
+        const next = { ...prev };
+        delete next[row.externalListingId];
+        return next;
+      });
+    };
+
+    // Held items link by id, one request each.
+    for (const { row, index } of queue) {
+      const candidate = row.candidates[index]!;
+      if (candidate.kind !== 'inventory') continue;
+      try {
+        await linkItem.mutateAsync({
+          externalListingId: row.externalListingId,
+          inventoryItemId: candidate.inventoryItemId!,
+          ...priceOf(row),
+        });
+        finish(row, candidate.name);
+      } catch (error) {
+        failed.push(`${row.title}: ${(error as Error).message}`);
+      }
+      setProgress({ done: ++done, total: queue.length });
+    }
+
+    // Catalogue products go through confirmation, in batches.
+    const catalog = queue.filter(({ row, index }) => row.candidates[index]!.kind === 'catalog');
+    for (let i = 0; i < catalog.length; i += CONFIRM_BATCH) {
+      const batch = catalog.slice(i, i + CONFIRM_BATCH);
+      try {
+        const result = await confirm.mutateAsync({
+          links: batch.map(({ row, index }) => {
+            const candidate = row.candidates[index]!;
+            return {
+              externalListingId: row.externalListingId,
+              sourceKey: candidate.attribution!.sourceKey,
+              sourceId: candidate.attribution!.sourceId,
+              condition: row.condition!,
+              ...(row.printing ? { printing: row.printing } : {}),
+              ...(row.language ? { language: row.language } : {}),
+              ...priceOf(row),
+            };
+          }),
+        });
+        const refused = new Map(result.problems.map((p) => [p.externalListingId, p.message]));
+        for (const { row, index } of batch) {
+          const problem = refused.get(row.externalListingId);
+          if (problem) failed.push(`${row.title}: ${problem}`);
+          else finish(row, row.candidates[index]!.name);
+        }
+      } catch (error) {
+        for (const { row } of batch) failed.push(`${row.title}: ${(error as Error).message}`);
+      }
+      done += batch.length;
+      setProgress({ done, total: queue.length });
+    }
+
+    setFailures(failed);
+    setProgress(null);
+  };
+
+  const running = progress !== null;
+
   return (
-    <div className="inline-form">
-      {eligible.length > 0 &&
-        (armed ? (
+    <>
+      {failures.length > 0 && (
+        <details open>
+          <summary className="error">{failures.length} not linked — the rest were</summary>
+          <ul className="error">
+            {failures.map((failure) => (
+              <li key={failure}>{failure}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {proposed.length > 0 && (
+        <details open>
+          <summary>
+            {proposed.length} listing{proposed.length === 1 ? '' : 's'} with one exact match in the
+            hub
+          </summary>
+          <PickTable
+            rows={proposed}
+            linkedNow={linkedNow}
+            selected={selected}
+            picked={picked}
+            selectable={selectable(proposed)}
+            disabled={running}
+            onToggle={toggle}
+            onAll={(on) => setAll(proposed, on)}
+            onPick={pick}
+          />
+        </details>
+      )}
+
+      {ambiguous.length > 0 && (
+        <details open>
+          <summary>
+            {ambiguous.length} listing{ambiguous.length === 1 ? '' : 's'} matching more than one
+            product — pick the right one
+          </summary>
+          <PickTable
+            rows={ambiguous}
+            linkedNow={linkedNow}
+            selected={selected}
+            picked={picked}
+            selectable={selectable(ambiguous)}
+            disabled={running}
+            onToggle={toggle}
+            onAll={(on) => setAll(ambiguous, on)}
+            onPick={pick}
+          />
+        </details>
+      )}
+
+      <div className="inline-form link-bar">
+        {running ? (
+          <span>
+            Linking {progress.done} of {progress.total}…
+          </span>
+        ) : armed ? (
           <>
             <span>
-              Link {eligible.length} listing{eligible.length === 1 ? '' : 's'} whose name and set
-              both match exactly?
+              Link {queue.length} listing{queue.length === 1 ? '' : 's'} to the products shown? No
+              stock is added.
             </span>
-            <button type="button" onClick={() => void run()} disabled={running}>
-              {running ? 'Linking…' : `Link ${eligible.length}`}
+            <button type="button" onClick={() => void run()}>
+              Link {queue.length}
             </button>
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setArmed(false)}
-              disabled={running}
-            >
+            <button type="button" className="ghost" onClick={() => setArmed(false)}>
               Cancel
             </button>
           </>
         ) : (
-          <button type="button" className="ghost" onClick={() => setArmed(true)}>
-            Link all {eligible.length} with the same name and set…
-          </button>
-        ))}
-      {failures.length > 0 && (
-        <ul className="error">
-          {failures.map((failure) => (
-            <li key={failure}>{failure}</li>
-          ))}
-        </ul>
-      )}
-    </div>
+          <>
+            <button type="button" disabled={queue.length === 0} onClick={() => setArmed(true)}>
+              Link selected ({queue.length})
+            </button>
+            {queue.length > 0 && (
+              <button type="button" className="ghost" onClick={() => setSelected({})}>
+                Clear selection
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function PickTable({
+  rows,
+  linkedNow,
+  selected,
+  picked,
+  selectable,
+  disabled,
+  onToggle,
+  onAll,
+  onPick,
+}: {
+  rows: CompareRow[];
+  linkedNow: Record<string, string>;
+  selected: Record<string, number>;
+  picked: Record<string, number>;
+  selectable: CompareRow[];
+  disabled: boolean;
+  onToggle: (row: CompareRow, on: boolean) => void;
+  onAll: (on: boolean) => void;
+  onPick: (row: CompareRow, index: number) => void;
+}) {
+  const ticked = selectable.filter((row) => selected[row.externalListingId] !== undefined).length;
+  const all = selectable.length > 0 && ticked === selectable.length;
+
+  return (
+    <table className="compact compare-table">
+      <thead>
+        <tr>
+          <th className="check-col">
+            <input
+              type="checkbox"
+              aria-label="Select all in this table"
+              checked={all}
+              ref={(el) => {
+                if (el) el.indeterminate = ticked > 0 && !all;
+              }}
+              disabled={disabled || selectable.length === 0}
+              onChange={(event) => onAll(event.target.checked)}
+            />
+          </th>
+          <th>TCGPlayer product</th>
+          <th className="num">Qty</th>
+          <th>In the hub</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const id = row.externalListingId;
+          const done = linkedNow[id];
+          const canTick = selectable.includes(row);
+          const ambiguous = row.status === 'ambiguous';
+
+          return (
+            <tr key={id}>
+              <td className="check-col">
+                {!done && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${row.title}`}
+                    checked={selected[id] !== undefined}
+                    disabled={disabled || !canTick}
+                    title={
+                      canTick
+                        ? undefined
+                        : ambiguous
+                          ? 'Pick a product first'
+                          : 'This item already drives another listing'
+                    }
+                    onChange={(event) => onToggle(row, event.target.checked)}
+                  />
+                )}
+              </td>
+              <td>
+                <ListingCell row={row} />
+              </td>
+              <td className="num">{row.platformQuantity}</td>
+              <td>
+                {done ? (
+                  <span className="outcome-ok">Linked to {done}</span>
+                ) : (
+                  row.candidates.map((candidate, index) => (
+                    <div key={`${candidate.catalogItemId}-${candidate.inventoryItemId ?? ''}`}>
+                      {ambiguous ? (
+                        <label className="inline-check">
+                          <input
+                            type="radio"
+                            name={`pick-${id}`}
+                            checked={picked[id] === index}
+                            disabled={disabled || !linkable(row, candidate)}
+                            onChange={() => onPick(row, index)}
+                          />
+                          <span className="cell-title">{candidate.name}</span>
+                        </label>
+                      ) : (
+                        <span className="cell-title">{candidate.name}</span>
+                      )}
+                      <span className="cell-sub">{describeCandidate(candidate)}</span>
+                      {candidate.alreadyLinkedTo && (
+                        <span className="cell-sub severity-warning">
+                          Already linked to listing <code>{candidate.alreadyLinkedTo}</code> — one
+                          item can drive one TCGPlayer listing.
+                        </span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

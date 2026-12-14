@@ -5,7 +5,7 @@ import { CurrentUser, RequireRole } from '../auth/decorators';
 import type { AuthenticatedPrincipal } from '../auth/auth-provider.interface';
 import { MatchingService } from './matching.service';
 import { ListingComparisonService } from './listing-comparison.service';
-import { ConfirmMatchesDto, LinkItemDto, ProposeMatchesDto } from './matching.dto';
+import { ConfirmMatchesDto, CrossLinkDto, LinkItemDto, ProposeMatchesDto } from './matching.dto';
 import type { CompareScope } from './compare';
 
 /**
@@ -69,6 +69,20 @@ export class MatchingController {
    * the hub does not drive yet are found. Reads only: the body is the raw
    * export, sent as `text/csv` exactly as `/channels/:id/import` takes it.
    */
+  @Post('cross-link')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Find this channel’s listings for items already linked on another channel.',
+    description:
+      'Nothing is written. Reads every listing this channel reports, skips those already ' +
+      'linked, and proposes one per item linked on fromChannelId but not here — ambiguous ' +
+      'where two listings or two items tie. Each listing carries the channel’s current ' +
+      'quantity where it can report one, because linking replaces it with the hub’s count.',
+  })
+  crossLink(@Param('id') channelInstanceId: string, @Body() body: CrossLinkDto) {
+    return this.comparison.crossLink(channelInstanceId, body.fromChannelId);
+  }
+
   @Post('compare')
   @RequireRole('editor')
   @ApiOperation({

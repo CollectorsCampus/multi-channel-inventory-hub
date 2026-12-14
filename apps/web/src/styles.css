@@ -402,6 +402,16 @@ pre.payload {
 }
 
 /* The "Link selected" bar stays in reach while ticking down a long list. */
+.count-policy {
+  flex-basis: 100%;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 .link-bar {
   position: sticky;
   bottom: 0;

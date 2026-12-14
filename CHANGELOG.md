@@ -5,6 +5,8 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-14
+
 Catch the sales TCGPlayer saw and the hub did not, sooner.
 
 **Contains a schema migration** (`channel_exports`), additive, applied by the entrypoint.

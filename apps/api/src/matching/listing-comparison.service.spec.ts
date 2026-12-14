@@ -294,6 +294,30 @@ describeDb('ListingComparisonService', () => {
     });
   });
 
+  /** A count set from the file reaches every other channel the item is on; say which. */
+  it('names the other channels a linked item drives', async () => {
+    const bundle = await seedBundle();
+    const shop = await prisma.channelInstance.create({
+      data: { connectorKey: 'shopify', displayName: 'Web Store', config: '{}' },
+    });
+    await prisma.channelAllocation.create({
+      data: {
+        inventoryItemId: bundle.inventoryItemId,
+        channelInstanceId: shop.id,
+        mode: 'pooled',
+        externalListingId: 'gid://shopify/ProductVariant/1',
+      },
+    });
+    await matching.linkItem(channelId, {
+      externalListingId: '5550001',
+      inventoryItemId: bundle.inventoryItemId,
+    });
+
+    const report = await compare();
+    const row = report.rows.find((r) => r.externalListingId === '5550001')!;
+    expect(row.item?.alsoOn).toEqual(['Web Store (shopify)']);
+  });
+
   it('refuses to link a listing another item already drives', async () => {
     const bundle = await seedBundle();
     const playmat = await seedPlaymat();

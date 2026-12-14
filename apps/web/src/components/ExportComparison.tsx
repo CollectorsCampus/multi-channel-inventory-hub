@@ -142,37 +142,7 @@ function ComparisonResult({
       </p>
 
       {differing.length > 0 && (
-        <details open>
-          <summary>
-            {differing.length} linked listing{differing.length === 1 ? '' : 's'} where TCGPlayer and
-            the hub disagree
-          </summary>
-          <p className="field-hint">
-            Setting the hub&apos;s count records a stock correction. If the item is also pooled on
-            another channel (Shopify), that channel is updated to match — which is usually the
-            point, but check the figure first.
-          </p>
-          <table className="compact compare-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th className="num">TCGPlayer</th>
-                <th className="num">Hub on hand</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {differing.map((row) => (
-                <DifferenceRow
-                  key={row.externalListingId}
-                  row={row}
-                  adopted={row.item ? adopted[row.item.inventoryItemId] : undefined}
-                  onAdopted={onAdopted}
-                />
-              ))}
-            </tbody>
-          </table>
-        </details>
+        <CountPicker rows={differing} adopted={adopted} onAdopted={onAdopted} />
       )}
 
       {(proposed.length > 0 || ambiguous.length > 0) && (
@@ -312,56 +282,217 @@ function ListingCell({ row }: { row: CompareRow }) {
   );
 }
 
-function DifferenceRow({
-  row,
+/**
+ * Linked listings whose counts disagree: tick the ones where TCGPlayer is right
+ * and set the hub to match, one at a time or all at once.
+ *
+ * Each count is recorded as a stock correction naming the listing it came from.
+ * A count is pushed to every other channel the item is on — usually the point,
+ * since the shop and the storefront should agree — so the confirmation says how
+ * many of the ticked items that touches, and names the channels on each row.
+ */
+function CountPicker({
+  rows,
   adopted,
   onAdopted,
 }: {
-  row: CompareRow;
-  adopted: number | undefined;
+  rows: CompareRow[];
+  adopted: Record<string, number>;
   onAdopted: (inventoryItemId: string, quantity: number) => void;
 }) {
   const setQuantity = useSetLedgerQuantity();
-  const item = row.item!;
-  const onHand = adopted ?? item.onHand;
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [armed, setArmed] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failures, setFailures] = useState<string[]>([]);
+
+  const onHandOf = (row: CompareRow) => adopted[row.item!.inventoryItemId] ?? row.item!.onHand;
+  const pending = rows.filter((row) => onHandOf(row) !== row.platformQuantity);
+  const queue = pending.filter((row) => selected.has(row.externalListingId));
+  const reachesOthers = queue.filter((row) => row.item!.alsoOn.length > 0).length;
+  const running = progress !== null;
+
+  const toggle = (id: string, on: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+    setArmed(false);
+  };
+
+  const allTicked = pending.length > 0 && queue.length === pending.length;
+
+  const apply = async (targets: CompareRow[]) => {
+    setArmed(false);
+    setFailures([]);
+    const failed: string[] = [];
+    setProgress({ done: 0, total: targets.length });
+    let done = 0;
+    for (const row of targets) {
+      const item = row.item!;
+      try {
+        await setQuantity.mutateAsync({
+          id: item.inventoryItemId,
+          quantityOnHand: row.platformQuantity,
+          note: `Counted from TCGPlayer export, listing ${row.externalListingId}`,
+        });
+        onAdopted(item.inventoryItemId, row.platformQuantity);
+        setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(row.externalListingId);
+          return next;
+        });
+      } catch (error) {
+        failed.push(`${item.name}: ${(error as Error).message}`);
+      }
+      setProgress({ done: ++done, total: targets.length });
+    }
+    setFailures(failed);
+    setProgress(null);
+  };
 
   return (
-    <tr>
-      <td>
-        <Link to="/items/$id" params={{ id: item.inventoryItemId }}>
-          <span className="cell-title">{item.name}</span>
-        </Link>
-        <span className="cell-sub">
-          TCGPlayer: {row.title} · <code>{row.externalListingId}</code>
-        </span>
-      </td>
-      <td className="num">{row.platformQuantity}</td>
-      <td className="num">{onHand}</td>
-      <td>
-        {onHand === row.platformQuantity ? (
-          <span className="outcome-ok">Updated</span>
+    <details open>
+      <summary>
+        {rows.length} linked listing{rows.length === 1 ? '' : 's'} where TCGPlayer and the hub
+        disagree
+      </summary>
+      <p className="field-hint">
+        Setting the hub&apos;s count records a stock correction. An item that is also on another
+        channel has that channel updated to match — usually the point, but check the figure first.
+      </p>
+
+      {failures.length > 0 && (
+        <ul className="error">
+          {failures.map((failure) => (
+            <li key={failure}>{failure}</li>
+          ))}
+        </ul>
+      )}
+
+      <table className="compact compare-table">
+        <thead>
+          <tr>
+            <th className="check-col">
+              <input
+                type="checkbox"
+                aria-label="Select all disagreeing listings"
+                checked={allTicked}
+                ref={(el) => {
+                  if (el) el.indeterminate = queue.length > 0 && !allTicked;
+                }}
+                disabled={running || pending.length === 0}
+                onChange={(event) => {
+                  setSelected(
+                    event.target.checked
+                      ? new Set(pending.map((r) => r.externalListingId))
+                      : new Set(),
+                  );
+                  setArmed(false);
+                }}
+              />
+            </th>
+            <th>Product</th>
+            <th className="num">TCGPlayer</th>
+            <th className="num">Hub on hand</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const item = row.item!;
+            const onHand = onHandOf(row);
+            const agreed = onHand === row.platformQuantity;
+            return (
+              <tr key={row.externalListingId}>
+                <td className="check-col">
+                  {!agreed && (
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.name}`}
+                      checked={selected.has(row.externalListingId)}
+                      disabled={running}
+                      onChange={(event) => toggle(row.externalListingId, event.target.checked)}
+                    />
+                  )}
+                </td>
+                <td>
+                  <Link to="/items/$id" params={{ id: item.inventoryItemId }}>
+                    <span className="cell-title">{item.name}</span>
+                  </Link>
+                  <span className="cell-sub">
+                    TCGPlayer: {row.title} · <code>{row.externalListingId}</code>
+                  </span>
+                  {item.alsoOn.length > 0 && (
+                    <span className="cell-sub severity-warning">
+                      Also on {item.alsoOn.join(', ')} — that listing changes too.
+                    </span>
+                  )}
+                </td>
+                <td className="num">{row.platformQuantity}</td>
+                <td className="num">{onHand}</td>
+                <td>
+                  {agreed ? (
+                    <span className="outcome-ok">Updated</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ghost"
+                      disabled={running}
+                      onClick={() => void apply([row])}
+                    >
+                      Set hub to {row.platformQuantity}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div className="inline-form link-bar">
+        {running ? (
+          <span>
+            Updating {progress.done} of {progress.total}…
+          </span>
+        ) : armed ? (
+          <>
+            <span>
+              Set {queue.length} hub count{queue.length === 1 ? '' : 's'} to TCGPlayer&apos;s?
+              {reachesOthers > 0 && (
+                <>
+                  {' '}
+                  <strong>
+                    {reachesOthers} {reachesOthers === 1 ? 'is' : 'are'} also on another channel,
+                    which will be updated too.
+                  </strong>
+                </>
+              )}
+            </span>
+            <button type="button" onClick={() => void apply(queue)}>
+              Set {queue.length}
+            </button>
+            <button type="button" className="ghost" onClick={() => setArmed(false)}>
+              Cancel
+            </button>
+          </>
         ) : (
-          <button
-            type="button"
-            className="ghost"
-            disabled={setQuantity.isPending}
-            onClick={() =>
-              setQuantity.mutate(
-                {
-                  id: item.inventoryItemId,
-                  quantityOnHand: row.platformQuantity,
-                  note: `Counted from TCGPlayer export, listing ${row.externalListingId}`,
-                },
-                { onSuccess: () => onAdopted(item.inventoryItemId, row.platformQuantity) },
-              )
-            }
-          >
-            Set hub to {row.platformQuantity}
-          </button>
+          <>
+            <button type="button" disabled={queue.length === 0} onClick={() => setArmed(true)}>
+              Set selected to TCGPlayer ({queue.length})
+            </button>
+            {queue.length > 0 && (
+              <button type="button" className="ghost" onClick={() => setSelected(new Set())}>
+                Clear selection
+              </button>
+            )}
+          </>
         )}
-        {setQuantity.isError && <p className="error">{(setQuantity.error as Error).message}</p>}
-      </td>
-    </tr>
+      </div>
+    </details>
   );
 }
 

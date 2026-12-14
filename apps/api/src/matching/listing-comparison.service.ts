@@ -119,6 +119,13 @@ export class ListingComparisonService {
             sku: {
               select: { condition: true, catalogItem: { select: { name: true, setName: true } } },
             },
+            allocations: {
+              where: {
+                channelInstanceId: { not: channelInstanceId },
+                externalListingId: { not: null },
+              },
+              select: { channelInstance: { select: { displayName: true, connectorKey: true } } },
+            },
           },
         },
       },
@@ -131,6 +138,9 @@ export class ListingComparisonService {
       setName: row.inventoryItem.sku.catalogItem.setName,
       condition: row.inventoryItem.sku.condition,
       onHand: row.inventoryItem.quantityOnHand,
+      alsoOn: row.inventoryItem.allocations.map(
+        (a) => `${a.channelInstance.displayName} (${a.channelInstance.connectorKey})`,
+      ),
     }));
   }
 

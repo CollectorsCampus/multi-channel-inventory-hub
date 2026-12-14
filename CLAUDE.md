@@ -28,7 +28,7 @@ tcgcsv catalog source, and the match-proposal workflow. The section keeps that h
 because it explains _why_ each landed, which the CHANGELOG does not. Everything in "After
 v0.2.0" shipped in **v0.3.0**, for the same reason.
 
-`main` is green: **1330 tests** (api 834, shopify 162, tcgplayer 102, sdk 61, tcgcsv 49,
+`main` is green: **1357 tests** (api 859, shopify 162, tcgplayer 104, sdk 61, tcgcsv 49,
 cardtrader 37, web 35, scryfall 28, palworld 15, db 7), lint/typecheck/format/build clean —
 on **vitest 4** and **bullmq 6** now (see the dependency section below). `apps/web` has
 tests — the card-image and tag-suggestion grammars. **Count these rather than
@@ -1625,11 +1625,69 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#165** is on `main` and released as **v0.13.0** (no
-migration). Production was on **0.12.0** when it was cut; the operator's next steps are
-updating the stack, ingesting tcgcsv's "Palworld OFFICIAL CARD GAME", and running "Merge a
-game" (Palworld → Palworld OFFICIAL CARD GAME). Earlier notes below describe earlier
-states and are kept for what they explain.
+None. Everything through **#180** is on `main` and released as **v0.14.0** (no
+migration). The operator benched the Palworld game merge ("didn't really work") and now
+runs **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel rather
+than an export target. Their stated next wish is pulling TCGPlayer inventory through some
+webview automation — not started. Earlier notes below describe earlier states and are kept
+for what they explain.
+
+### v0.14.0 (2026-12-13) — compare & link a TCGPlayer export
+
+Tagged after the "Prepare v0.14.0" merge (#180), carrying #179. Tags `0.14.0`, `0.14` and
+`latest` all at digest `sha256:cc3b3cdd…`, replacing 0.13.0's `sha256:a05c7791…`.
+**No migration.**
+
+**Why it exists.** TCGPlayer has no seller API and the connector declares no
+`listing.enumerate`, so `/match` could never reach its listings — and no TCGPlayer
+allocation had **ever** been linked. The pricing export is the only description of that
+store. A "Compare & link listings" section on the channel card uploads it and reports,
+writing nothing: linked rows (TCGPlayer qty beside hub on-hand, "Set hub to N" on
+disagreement), rows with one exact-name match (Link button; bulk link only for
+name-and-set), ambiguous rows (never resolved), unknown rows, and stocked hub items the
+file omits.
+
+- **`LiveListingState.description`** is new SDK surface: title, set, product line, and
+  condition/printing/language **only when the condition parses**. It is evidence for
+  matching, never identity — the id stays the link, so a product renamed on TCGPlayer
+  stays linked.
+- **Exact names only, deliberately.** TCGPlayer's names are tcgcsv's, so an item taken in
+  through tcgcsv matches character for character; looser matching would invent links
+  (bundle vs. box). Looked up on `searchName` in 400-name chunks — the SQLite 999-parameter
+  ceiling, rule 2.
+- **`POST /match/link-item`** links to a held item by id — the path for a playmat entered
+  by name with no catalogue ref, which `confirm` cannot reach because it re-verifies
+  through a source. Both link paths now share one private `attach()` holding the two
+  guards, so they cannot drift.
+- **An item proposed for a row is not also "hub-only".** Found on the real export: the
+  first version listed Aetherdrift Play Booster Pack as both a proposal and missing.
+- **The outbound worker now skips a push whose capability the channel lacks**, instead of
+  throwing `UnrecoverableError`. `upsertAllocation` → `enqueuePushes` queues a quantity
+  push for every pooled allocation regardless of connector, so the first TCGPlayer link
+  would have produced a failed job and a warning on **every** stock change to that item.
+  It never surfaced only because no TCGPlayer allocation existed.
+- A new link takes TCGPlayer's current price, so "Download prices" is a no-op until a
+  price is deliberately changed. **If a repricing policy is ever set on the TCGPlayer
+  channel, it will start proposing prices for these allocations** — worth knowing before
+  enabling one.
+
+**Measured on the real export against the August production copy:** 2,226 rows, 304
+non-singles → 108 proposed (13 held items, 95 catalogue products — mostly sleeves already
+ingested), 196 unknown, 20 hub-only, in ~0.3 s. The 196 are dominated by product lines
+whose catalogues were never ingested (deck boxes, playmats, UniVersus, Weiss Schwarz,
+Grand Archive…); ingesting those tcgcsv categories is what turns them into proposals.
+Both link paths were exercised against that copy and then removed.
+
+Verified the established way: anonymously, three tags at one digest with real amd64 +
+arm64 children; inside the artifact, version 0.14.0, `compare.js` and
+`listing-comparison.service.js` built, the worker's skip and the connector's describer
+present, the panel in the web bundle, zero compiled specs, `--prod` held, pins intact
+(`fastify@5.12.8`, `find-my-way@9.10.2`, `js-yaml@5.5.1`, `nodemailer@10.6.4`). Booted
+against a throwaway DB: 10 migrations applied, `info.version: 0.14.0`, 79 paths including
+`/match/compare` and `/match/link-item`.
+
+**`SESSION_SECRET` must be base64**, not hex — a boot test with `openssl rand -hex 32` is
+refused at startup with a clear message. Use `openssl rand -base64 32` for both secrets.
 
 ### v0.13.0 (2026-12-06)
 

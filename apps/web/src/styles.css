@@ -391,6 +391,26 @@ pre.payload {
   margin: 0.5rem 0;
 }
 
+/* The export comparison's tables carry long product names twice per row, so
+   they wrap rather than inherit the global nowrap and run off the card. */
+.compare-table td {
+  white-space: normal;
+}
+
+.compare-table .check-col {
+  width: 1.5rem;
+}
+
+/* The "Link selected" bar stays in reach while ticking down a long list. */
+.link-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 0.6rem 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
 .import-result details {
   margin-top: 0.5rem;
   font-size: 0.82rem;

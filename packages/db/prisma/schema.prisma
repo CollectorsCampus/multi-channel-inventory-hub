@@ -306,6 +306,7 @@ model ChannelInstance {
   syncEvents    SyncEvent[]
   webhookEvents WebhookEvent[]
   alerts        Alert[]
+  exports       ChannelExport[]
 
   @@index([connectorKey])
   @@index([enabled])
@@ -406,6 +407,34 @@ model RepriceProposal {
 /// Raw inbound webhook payload, persisted by the ingress endpoint before any
 /// work is enqueued. Ingress does nothing else: verify signature, write this
 /// row, enqueue, return 200.
+/// A platform's own inventory export, kept as received — the TCGPlayer pricing
+/// file, uploaded on the channel card or sent by the browser extension.
+///
+/// Kept so a comparison can be run against the newest one without a second
+/// upload, and so the card can say when the platform was last compared. It is
+/// a record of what the platform said, never a source of stock: nothing reads
+/// a quantity out of it except a comparison the operator is looking at. Only
+/// the newest few per channel are retained.
+model ChannelExport {
+  id                String    @id @default(uuid(7))
+  channelInstanceId String    @map("channel_instance_id")
+  filename          String
+  /// "upload" (the channel card) or "extension" (the browser extension).
+  source            String
+  /// The file as text, byte-for-byte as received.
+  content           String
+  /// Data rows the connector read from it.
+  rows              Int
+  receivedAt        DateTime  @default(now()) @map("received_at")
+  /// The last time a comparison was run against this file; null until then.
+  comparedAt        DateTime? @map("compared_at")
+
+  channelInstance ChannelInstance @relation(fields: [channelInstanceId], references: [id], onDelete: Cascade)
+
+  @@index([channelInstanceId, receivedAt])
+  @@map("channel_exports")
+}
+
 model WebhookEvent {
   id                String  @id @default(uuid(7))
   channelInstanceId String  @map("channel_instance_id")

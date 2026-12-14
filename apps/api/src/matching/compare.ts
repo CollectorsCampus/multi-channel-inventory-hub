@@ -141,6 +141,13 @@ export interface CompareRow {
   };
   /** For `linked`: the platform and the ledger disagree on how many there are. */
   quantityDiffers?: boolean;
+  /**
+   * For `linked`: the platform holds fewer than the ledger — almost always a
+   * sale there the hub never heard about (an in-store kiosk sale, or a pull
+   * sheet not imported). Worth fixing first when the item is also on another
+   * channel, which is still offering stock that has gone.
+   */
+  likelySold?: boolean;
   /** For `proposed` and `ambiguous`: the best-evidence candidates, best first. */
   candidates: CompareCandidate[];
 }
@@ -153,6 +160,8 @@ export interface CompareResult {
     rows: number;
     linked: number;
     differing: number;
+    /** Of the differing, those the platform holds fewer of — likely sales the hub missed. */
+    likelySold: number;
     proposed: number;
     ambiguous: number;
     unmatched: number;
@@ -226,6 +235,7 @@ export function compareListings(input: {
           alsoOn: link.alsoOn,
         },
         quantityDiffers: link.onHand !== listing.quantity,
+        likelySold: listing.quantity < link.onHand,
         candidates: [],
       });
       continue;
@@ -263,6 +273,7 @@ export function compareListings(input: {
       rows: rows.length,
       linked: count('linked'),
       differing: rows.filter((r) => r.quantityDiffers === true).length,
+      likelySold: rows.filter((r) => r.likelySold === true).length,
       proposed: count('proposed'),
       ambiguous: count('ambiguous'),
       unmatched: count('unmatched'),

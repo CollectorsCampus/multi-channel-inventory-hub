@@ -79,6 +79,15 @@ export const SELLOUT_SWEEP_JOB = 'daily-sellout';
 /** Carries nothing: the sweep finds its own channels at run time. */
 export type SelloutJob = Record<string, never>;
 
+/** The daily sales summary's queue. Ticks hourly; the service decides when to send. */
+export const SALES_SUMMARY_QUEUE = 'sales-summary';
+
+/** The job scheduler's fixed id, so re-registering replaces rather than adds. */
+export const SALES_SUMMARY_TICK_JOB = 'sales-summary-tick';
+
+/** Carries nothing: the hour, zone and last day sent are all read at run time. */
+export type SalesSummaryJob = Record<string, never>;
+
 @Injectable()
 export class OutboundQueue implements OnModuleDestroy {
   private readonly logger = new Logger(OutboundQueue.name);

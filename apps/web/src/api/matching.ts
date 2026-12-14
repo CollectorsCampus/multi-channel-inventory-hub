@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from './client';
 
 /**
@@ -199,6 +199,8 @@ export interface CompareRow {
     alsoOn: string[];
   };
   quantityDiffers?: boolean;
+  /** Linked, and TCGPlayer holds fewer than the hub: a sale the hub never heard about. */
+  likelySold?: boolean;
   candidates: CompareCandidate[];
 }
 
@@ -213,7 +215,24 @@ export interface HubOnlyItem {
   linkedElsewhere: boolean;
 }
 
+/** An export the hub has kept: uploaded here, or sent by the browser extension. */
+export interface ExportSummary {
+  id: string;
+  filename: string;
+  source: 'upload' | 'extension';
+  rows: number;
+  receivedAt: string;
+  comparedAt: string | null;
+}
+
+export interface ExportStatus {
+  latest: ExportSummary | null;
+  lastCompared: ExportSummary | null;
+}
+
 export interface ComparisonReport {
+  /** The stored export this report was read from. */
+  export: ExportSummary;
   filename: string;
   scope: CompareScope;
   problems: Array<{ line?: number; message: string }>;
@@ -223,6 +242,7 @@ export interface ComparisonReport {
     rows: number;
     linked: number;
     differing: number;
+    likelySold: number;
     proposed: number;
     ambiguous: number;
     unmatched: number;
@@ -232,7 +252,35 @@ export interface ComparisonReport {
 }
 
 /** Compare an uploaded inventory export with the ledger. Reads only. */
+/** When this channel's export was last received and last compared. */
+export function useExportStatus(channelInstanceId: string) {
+  return useQuery({
+    queryKey: ['channels', channelInstanceId, 'exports', 'status'],
+    queryFn: () => apiFetch<ExportStatus>(`/channels/${channelInstanceId}/exports/status`),
+    // The extension can deliver one while this screen is open.
+    refetchInterval: 60_000,
+  });
+}
+
+/** Compare the newest export the hub already holds — one the extension sent. */
+export function useCompareLatest(channelInstanceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scope }: { scope: CompareScope }) =>
+      apiFetch<ComparisonReport>(
+        `/channels/${channelInstanceId}/match/compare/latest?${new URLSearchParams({ scope })}`,
+        { method: 'POST' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['channels', channelInstanceId, 'exports', 'status'],
+      });
+    },
+  });
+}
+
 export function useCompareExport(channelInstanceId: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ file, scope }: { file: File; scope: CompareScope }) =>
       apiFetch<ComparisonReport>(
@@ -248,6 +296,11 @@ export function useCompareExport(channelInstanceId: string) {
           body: file,
         },
       ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['channels', channelInstanceId, 'exports', 'status'],
+      });
+    },
   });
 }
 

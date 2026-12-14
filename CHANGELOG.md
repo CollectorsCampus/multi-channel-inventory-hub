@@ -3,6 +3,51 @@
 Notable changes, newest first. This project follows [semantic versioning](https://semver.org):
 while it is `0.x`, a minor bump may contain breaking changes, and those are called out here.
 
+## [Unreleased]
+
+Catch the sales TCGPlayer saw and the hub did not, sooner.
+
+**Contains a schema migration** (`channel_exports`), additive, applied by the entrypoint.
+
+### Added
+
+- **A browser extension that sends TCGPlayer's pricing export to the hub** when you
+  download it (`extensions/tcgplayer`, Chrome and Edge — see its README). It never logs in
+  to TCGPlayer or clicks anything there: you still press Export From Live yourself, and the
+  file is handed to the hub instead of sitting in Downloads. Nothing changes until you
+  compare it.
+- **API keys in Settings.** Create, list and revoke your own keys — what the extension signs
+  in with. A key's secret is shown once; keys can only be managed from a signed-in browser,
+  never with another key.
+- **The hub keeps the exports it receives** (the newest ten per channel), so the TCGPlayer
+  card says when it was last compared, offers **Compare it** when the extension has sent a
+  new one, and can **compare the last export again** without another upload.
+- **"Probably sold" comes first.** Where TCGPlayer holds fewer than the hub — a kiosk or
+  online sale the hub never heard about — the row is tagged and listed first, those also on
+  the storefront at the top, with **Select these N** to fix them together.
+- **A daily sales summary email** (Settings → Email alerts): what sold the day before on each
+  channel, units per item, with oversells and sales for unlinked listings called out — to
+  check against TCGPlayer's and Shopify's own order lists. Sent at the hour you choose in
+  your time zone, even on a day with no sales, with a preview and a send-now button.
+- **The extension works behind Cloudflare Access** with an optional service token, and says
+  so plainly when Access turns it away.
+
+### Changed
+
+- **Oversell alerts are warnings by default, and say what oversold.** The severity is a
+  setting (Settings → Email alerts → Raise oversells as), so a ledger still catching up with
+  the shelves no longer emails a critical alert for every sale of an uncounted item. Each
+  alert now names the item and the order, and links to the item's page.
+- **Ingest is first on the Catalog page**, above search and the sets held.
+
+### Fixed
+
+- **About half of all API keys would have been refused.** A key's secret is base64url,
+  whose alphabet includes `_`, and the key was split on every underscore. No key had been
+  created through the hub before, so nothing was affected — the first one would have been.
+- **The startup log now lists every catalog source.** `imported` registers after the list was
+  printed, so it was missing from "Registered catalog source(s)" although it was registered.
+
 ## [0.15.0] — 2026-12-13
 
 Finish the TCGPlayer comparison in bulk, then carry the links over to the storefront.

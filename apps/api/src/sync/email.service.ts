@@ -59,6 +59,19 @@ export interface EmailSettings {
   to: string;
   /** Least-urgent severity that still emails. */
   threshold: AlertSeverity;
+  /**
+   * The severity an oversell is raised at. Not critical by default: on a shop
+   * whose ledger is still catching up with its shelves, every sale of an
+   * uncounted item is an oversell, and an email per sale is the flood that
+   * trains an owner to filter the sender.
+   */
+  oversellSeverity: AlertSeverity;
+  /** Send a daily email listing yesterday's sales. */
+  summaryEnabled: boolean;
+  /** Hour of the day (0–23, in `timeZone`) the summary is sent. */
+  summaryHour: number;
+  /** IANA time zone the summary's day and hour are read in. */
+  timeZone: string;
 }
 
 export interface EmailSettingsView extends EmailSettings {
@@ -77,6 +90,10 @@ export interface EmailSettingsPatch {
   from?: string;
   to?: string;
   threshold?: AlertSeverity;
+  oversellSeverity?: AlertSeverity;
+  summaryEnabled?: boolean;
+  summaryHour?: number;
+  timeZone?: string;
 }
 
 const DEFAULTS: EmailSettings = {
@@ -88,7 +105,21 @@ const DEFAULTS: EmailSettings = {
   from: '',
   to: '',
   threshold: 'warning',
+  oversellSeverity: 'warning',
+  summaryEnabled: false,
+  summaryHour: 7,
+  timeZone: 'UTC',
 };
+
+/** Whether this runtime knows the zone — refusing a typo beats a summary sent at the wrong hour. */
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return zone !== '';
+  } catch {
+    return false;
+  }
+}
 
 const THRESHOLDS: readonly AlertSeverity[] = ['critical', 'warning', 'info'];
 
@@ -137,6 +168,26 @@ export class EmailService {
       }
       next.threshold = patch.threshold;
     }
+    if (patch.oversellSeverity !== undefined) {
+      if (!THRESHOLDS.includes(patch.oversellSeverity)) {
+        throw new BadRequestException('Oversell severity must be critical, warning or info.');
+      }
+      next.oversellSeverity = patch.oversellSeverity;
+    }
+    if (patch.summaryEnabled !== undefined) next.summaryEnabled = patch.summaryEnabled;
+    if (patch.summaryHour !== undefined) {
+      if (!Number.isInteger(patch.summaryHour) || patch.summaryHour < 0 || patch.summaryHour > 23) {
+        throw new BadRequestException('The summary hour must be between 0 and 23.');
+      }
+      next.summaryHour = patch.summaryHour;
+    }
+    if (patch.timeZone !== undefined) {
+      const zone = patch.timeZone.trim();
+      if (!isTimeZone(zone)) {
+        throw new BadRequestException(`"${zone}" is not a time zone this server knows.`);
+      }
+      next.timeZone = zone;
+    }
 
     if (next.enabled && (next.host === '' || next.from === '' || next.to === '')) {
       throw new BadRequestException(
@@ -153,6 +204,10 @@ export class EmailService {
       from: next.from,
       to: next.to,
       threshold: next.threshold,
+      oversellSeverity: next.oversellSeverity,
+      summaryEnabled: String(next.summaryEnabled),
+      summaryHour: String(next.summaryHour),
+      timeZone: next.timeZone,
     })) {
       await this.prisma.setting.upsert({
         where: { key: PREFIX + field },
@@ -243,6 +298,25 @@ export class EmailService {
       });
   }
 
+  /** The current settings, for the oversell raiser and the summary. Cached like alerts are. */
+  async current(): Promise<EmailSettings> {
+    await this.load(false);
+    return { ...this.settings };
+  }
+
+  /**
+   * Send a message other than an alert — the daily summary. Unlike
+   * `notifyAlert` this is awaited and throws, because its caller records
+   * whether it went and retries a day that failed.
+   */
+  async sendMessage(subject: string, text: string): Promise<void> {
+    await this.load(true);
+    if (!this.settings.host || !this.settings.from || !this.settings.to) {
+      throw new Error('Email is not configured: server, from address and recipient are required.');
+    }
+    await this.send(subject, text);
+  }
+
   // -------------------------------------------------------------------------
 
   private async send(subject: string, text: string): Promise<void> {
@@ -267,6 +341,9 @@ export class EmailService {
 
     const port = Number(byField.get('port'));
     const threshold = byField.get('threshold') as AlertSeverity | undefined;
+    const oversellSeverity = byField.get('oversellSeverity') as AlertSeverity | undefined;
+    const summaryHour = Number(byField.get('summaryHour'));
+    const timeZone = byField.get('timeZone');
     this.settings = {
       enabled: byField.get('enabled') === 'true',
       host: byField.get('host') ?? DEFAULTS.host,
@@ -276,6 +353,16 @@ export class EmailService {
       from: byField.get('from') ?? DEFAULTS.from,
       to: byField.get('to') ?? DEFAULTS.to,
       threshold: threshold && THRESHOLDS.includes(threshold) ? threshold : DEFAULTS.threshold,
+      oversellSeverity:
+        oversellSeverity && THRESHOLDS.includes(oversellSeverity)
+          ? oversellSeverity
+          : DEFAULTS.oversellSeverity,
+      summaryEnabled: byField.get('summaryEnabled') === 'true',
+      summaryHour:
+        Number.isInteger(summaryHour) && summaryHour >= 0 && summaryHour <= 23
+          ? summaryHour
+          : DEFAULTS.summaryHour,
+      timeZone: timeZone && isTimeZone(timeZone) ? timeZone : DEFAULTS.timeZone,
     };
 
     const bundle = (await this.credentials.has(EMAIL_CREDENTIAL_REF))

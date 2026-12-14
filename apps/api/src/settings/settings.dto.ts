@@ -172,4 +172,35 @@ export class UpdateEmailSettingsDto {
   @IsOptional()
   @IsIn(['critical', 'warning', 'info'])
   threshold?: 'critical' | 'warning' | 'info';
+
+  @ApiPropertyOptional({
+    enum: ['critical', 'warning', 'info'],
+    default: 'warning',
+    description: 'The severity an oversell alert is raised at.',
+  })
+  @IsOptional()
+  @IsIn(['critical', 'warning', 'info'])
+  oversellSeverity?: 'critical' | 'warning' | 'info';
+
+  @ApiPropertyOptional({ description: 'Email a daily summary of the previous day’s sales.' })
+  @IsOptional()
+  @IsBoolean()
+  summaryEnabled?: boolean;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 23, default: 7 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(23)
+  summaryHour?: number;
+
+  @ApiPropertyOptional({
+    example: 'America/Chicago',
+    description: 'IANA time zone for the summary.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timeZone?: string;
 }

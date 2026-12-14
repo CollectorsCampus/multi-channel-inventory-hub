@@ -107,6 +107,11 @@ describeDb('EmailService', () => {
       from: 'alerts@example.com',
       to: 'owner@example.com',
       threshold: 'critical',
+      // Unset, so the defaults: oversells are not critical, no summary.
+      oversellSeverity: 'warning',
+      summaryEnabled: false,
+      summaryHour: 7,
+      timeZone: 'UTC',
       passwordSet: true,
     });
     expect(JSON.stringify(view)).not.toContain('cf-token-value');

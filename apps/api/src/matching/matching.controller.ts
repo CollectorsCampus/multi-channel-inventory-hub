@@ -5,8 +5,9 @@ import { CurrentUser, RequireRole } from '../auth/decorators';
 import type { AuthenticatedPrincipal } from '../auth/auth-provider.interface';
 import { MatchingService } from './matching.service';
 import { ListingComparisonService } from './listing-comparison.service';
+import { ChannelExportsService } from './channel-exports.service';
 import { ConfirmMatchesDto, CrossLinkDto, LinkItemDto, ProposeMatchesDto } from './matching.dto';
-import type { CompareScope } from './compare';
+import { cleanFilename, parseScope } from './upload';
 
 /**
  * Linking a channel's existing listings to the ledger (§7).
@@ -23,6 +24,7 @@ export class MatchingController {
   constructor(
     private readonly matching: MatchingService,
     private readonly comparison: ListingComparisonService,
+    private readonly exports: ChannelExportsService,
   ) {}
 
   @Post('propose')
@@ -100,11 +102,7 @@ export class MatchingController {
     @Query('filename') filename: string | undefined,
     @Req() request: FastifyRequest,
   ) {
-    const resolved: CompareScope =
-      scope === undefined || scope === '' ? 'non-singles' : (scope as CompareScope);
-    if (resolved !== 'non-singles' && resolved !== 'all') {
-      throw new BadRequestException('"scope" must be "non-singles" or "all".');
-    }
+    const resolved = parseScope(scope);
 
     const content = request.body;
     if (!Buffer.isBuffer(content)) {
@@ -113,15 +111,25 @@ export class MatchingController {
       );
     }
 
-    return this.comparison.compare(
+    // Kept as well as compared, so the card can say when this last ran and the
+    // same file can be compared again without another upload.
+    return this.exports.uploadAndCompare(
       channelInstanceId,
-      {
-        filename:
-          (filename ?? 'export.csv').replace(/[^\w.\- ]+/g, '').slice(0, 120) || 'export.csv',
-        content,
-      },
+      { filename: cleanFilename(filename), content },
       resolved,
     );
+  }
+
+  @Post('compare/latest')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Compare the newest export the hub has received for this channel.',
+    description:
+      'The same report as compare, for an export already stored — one the browser extension ' +
+      'sent, or an earlier upload. Nothing is written except the time it was compared.',
+  })
+  compareLatest(@Param('id') channelInstanceId: string, @Query('scope') scope: string | undefined) {
+    return this.exports.compareLatest(channelInstanceId, parseScope(scope));
   }
 
   @Post('link-item')

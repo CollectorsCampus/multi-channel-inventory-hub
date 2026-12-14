@@ -5,10 +5,14 @@ import { useDevMode } from '../devMode';
 import { THEMES, useTheme, type ThemeKey } from '../theme';
 import { useQueryConsoleStatus } from '../api/queryConsole';
 import { useChannels } from '../api/channels';
+import { useApiKeys, useCreateApiKey, useRevokeApiKey } from '../api/apiKeys';
+import { timeAgo } from '../timeAgo';
 import { useCatalogClearPreview, useClearCatalog, useLocalSets } from '../api/catalog';
 import {
   useEmailSettings,
   useOidcSettings,
+  usePreviewSalesSummary,
+  useSendSalesSummary,
   useServerVersion,
   useSyslogSettings,
   useTestEmail,
@@ -75,6 +79,8 @@ export function SettingsPage() {
           who is not the admin is exactly who cannot ask anyone else to set it. */}
       <Appearance />
       <Navigation />
+      {/* Anyone who can change stock can automate what they could do by hand. */}
+      {user && user.role !== 'viewer' && <ApiKeys />}
 
       {/* Server-enforced; the panel is shown to everyone and explains itself,
           the same rule the channels screen follows. */}
@@ -373,6 +379,9 @@ function EmailAlerts() {
   const settings = useEmailSettings(true);
   const update = useUpdateEmailSettings();
   const test = useTestEmail();
+  const sendSummary = useSendSalesSummary();
+  const previewSummary = usePreviewSalesSummary();
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   const [patch, setPatch] = useState<EmailSettingsPatch>({});
   const view = settings.data;
@@ -468,6 +477,111 @@ function EmailAlerts() {
             onChange={(e) => set('to', e.target.value)}
           />
         </div>
+
+        <div className="inline-form">
+          <label htmlFor="email-oversell">Raise oversells as</label>
+          <select
+            id="email-oversell"
+            value={current('oversellSeverity')}
+            onChange={(e) =>
+              set('oversellSeverity', e.target.value as EmailSettings['oversellSeverity'])
+            }
+          >
+            <option value="critical">critical</option>
+            <option value="warning">warning</option>
+            <option value="info">info</option>
+          </select>
+          <span className="field-hint">
+            Each oversell is its own alert, naming the item. While the hub&apos;s counts are still
+            catching up with the shelves most sales of an uncounted item are oversells — set this
+            below the email threshold to keep them in Activity and out of your inbox.
+          </span>
+        </div>
+
+        <div className="inline-form">
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={current('summaryEnabled')}
+              onChange={(e) => {
+                set('summaryEnabled', e.target.checked);
+                // First time on: offer this browser's zone rather than the server's UTC.
+                if (e.target.checked && view.timeZone === 'UTC' && patch.timeZone === undefined) {
+                  set('timeZone', browserZone);
+                }
+              }}
+            />
+            Daily sales summary
+          </label>
+          <label htmlFor="email-summary-hour">at</label>
+          <select
+            id="email-summary-hour"
+            value={current('summaryHour')}
+            onChange={(e) => set('summaryHour', Number(e.target.value))}
+          >
+            {Array.from({ length: 24 }, (_, hour) => (
+              <option key={hour} value={hour}>
+                {new Date(2000, 0, 1, hour).toLocaleTimeString([], { hour: 'numeric' })}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="email-zone">time zone</label>
+          <input
+            id="email-zone"
+            list="email-zones"
+            value={current('timeZone')}
+            onChange={(e) => set('timeZone', e.target.value)}
+          />
+          <datalist id="email-zones">
+            {Intl.supportedValuesOf('timeZone').map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+          {current('timeZone') !== browserZone && (
+            <button type="button" className="ghost" onClick={() => set('timeZone', browserZone)}>
+              Use {browserZone}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => previewSummary.mutate()}
+            disabled={previewSummary.isPending || dirty}
+            title={dirty ? 'Save first — the preview uses the saved time zone.' : undefined}
+          >
+            {previewSummary.isPending ? 'Reading…' : 'Preview yesterday’s'}
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => sendSummary.mutate()}
+            disabled={sendSummary.isPending || dirty || view.host === ''}
+            title={dirty ? 'Save first — it sends with the saved settings.' : undefined}
+          >
+            {sendSummary.isPending ? 'Sending…' : 'Send yesterday’s summary now'}
+          </button>
+        </div>
+        <p className="field-hint">
+          One email a day listing what sold the day before on each channel — units per item,
+          oversells, and sales for listings not linked to anything — to reconcile against
+          TCGPlayer&apos;s and Shopify&apos;s own order lists. Sent even on a day with no sales, so
+          silence never means it stopped.
+        </p>
+        {sendSummary.data && (
+          <p className={sendSummary.data.ok ? 'field-hint' : 'error'}>{sendSummary.data.detail}</p>
+        )}
+        {sendSummary.isError && <p className="error">{(sendSummary.error as Error).message}</p>}
+        {previewSummary.isError && (
+          <p className="error">{(previewSummary.error as Error).message}</p>
+        )}
+        {previewSummary.data && (
+          <div className="summary-preview">
+            <p>
+              <strong>{previewSummary.data.subject}</strong>
+            </p>
+            <pre>{previewSummary.data.text}</pre>
+          </div>
+        )}
 
         <div className="inline-form">
           <label htmlFor="email-threshold">Email alerts at</label>
@@ -617,6 +731,141 @@ function RemoteSyslog() {
         {test.data && <p className={test.data.ok ? 'field-hint' : 'error'}>{test.data.detail}</p>}
         {test.isError && <p className="error">{(test.error as Error).message}</p>}
         {update.isError && <p className="error">{(update.error as Error).message}</p>}
+      </details>
+    </div>
+  );
+}
+
+/**
+ * Your own API keys — what the TCGPlayer browser extension signs in with.
+ *
+ * A key's secret is shown once, in the response that created it, and never
+ * again: only a hash is stored. So the reveal is a one-shot panel with a copy
+ * button, and a lost key is revoked and replaced rather than recovered.
+ */
+function ApiKeys() {
+  const keys = useApiKeys();
+  const create = useCreateApiKey();
+  const revoke = useRevokeApiKey();
+  const [name, setName] = useState('TCGPlayer browser extension');
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const active = (keys.data ?? []).filter((k) => !k.revokedAt);
+
+  return (
+    <div className="panel">
+      <details className="panel-details" open={revealed !== null || undefined}>
+        <summary>
+          <h2>API keys</h2>
+          <span className="summary-state summary-state-quiet">
+            {active.length} active key{active.length === 1 ? '' : 's'}
+          </span>
+        </summary>
+        <p className="muted">
+          For the TCGPlayer browser extension and other automation. A key can do what you can as an
+          editor, and stops working the moment it is revoked or your account is deactivated.
+        </p>
+
+        {revealed && (
+          <div className="notice">
+            <p>
+              <strong>Copy this key now — it will not be shown again.</strong> Paste it into the
+              extension&apos;s options.
+            </p>
+            <p>
+              <code className="secret-reveal">{revealed}</code>{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(revealed).then(() => setCopied(true));
+                }}
+              >
+                {copied ? 'Copied' : 'Copy'}
+              </button>{' '}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  setRevealed(null);
+                  setCopied(false);
+                }}
+              >
+                Done
+              </button>
+            </p>
+          </div>
+        )}
+
+        <form
+          className="inline-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            create.mutate(
+              { name: name.trim(), role: 'editor' },
+              {
+                onSuccess: (data) => {
+                  setRevealed(data.key);
+                  setCopied(false);
+                },
+              },
+            );
+          }}
+        >
+          <label htmlFor="api-key-name">Name</label>
+          <input
+            id="api-key-name"
+            value={name}
+            maxLength={80}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button type="submit" disabled={create.isPending || name.trim() === ''}>
+            {create.isPending ? 'Creating…' : 'Create key'}
+          </button>
+        </form>
+        {create.isError && <p className="error">{(create.error as Error).message}</p>}
+
+        {active.length > 0 && (
+          <table className="compact">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Key</th>
+                <th>Created</th>
+                <th>Last used</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {active.map((key) => (
+                <tr key={key.id}>
+                  <td>{key.name}</td>
+                  <td>
+                    <code>hub_{key.prefix}_…</code>
+                  </td>
+                  <td title={new Date(key.createdAt).toLocaleString()}>{timeAgo(key.createdAt)}</td>
+                  <td>{key.lastUsedAt ? timeAgo(key.lastUsedAt) : 'never'}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="ghost"
+                      disabled={revoke.isPending}
+                      onClick={() => {
+                        if (
+                          window.confirm(`Revoke "${key.name}"? Anything using it stops working.`)
+                        )
+                          revoke.mutate(key.id);
+                      }}
+                    >
+                      Revoke
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {revoke.isError && <p className="error">{(revoke.error as Error).message}</p>}
       </details>
     </div>
   );

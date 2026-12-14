@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnApplicationBootstrap,
+  type OnModuleInit,
+} from '@nestjs/common';
 import {
   assertValidCatalogSource,
   providesExternalId,
@@ -49,7 +55,7 @@ export interface AttributedCandidate extends CatalogCandidate {
 }
 
 @Injectable()
-export class CatalogSourceRegistry implements OnModuleInit {
+export class CatalogSourceRegistry implements OnModuleInit, OnApplicationBootstrap {
   private readonly logger = new Logger(CatalogSourceRegistry.name);
   private readonly sources = new Map<string, CatalogSource>();
   private readonly limiter = new MinIntervalLimiter();
@@ -58,6 +64,14 @@ export class CatalogSourceRegistry implements OnModuleInit {
     for (const source of BUNDLED_CATALOG_SOURCES) {
       this.register(source);
     }
+  }
+
+  /**
+   * Logged once every module has initialised, not as the bundled sources land:
+   * a source registered from another module's init hook (`imported`) comes
+   * after this module's, and a list printed earlier silently omitted it.
+   */
+  onApplicationBootstrap(): void {
     this.logger.log(
       this.sources.size === 0
         ? 'No catalog sources registered yet'

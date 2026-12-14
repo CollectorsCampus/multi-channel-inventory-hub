@@ -28,7 +28,7 @@ tcgcsv catalog source, and the match-proposal workflow. The section keeps that h
 because it explains _why_ each landed, which the CHANGELOG does not. Everything in "After
 v0.2.0" shipped in **v0.3.0**, for the same reason.
 
-`main` is green: **1314 tests** (api 818, shopify 162, tcgplayer 102, sdk 61, tcgcsv 49,
+`main` is green: **1330 tests** (api 834, shopify 162, tcgplayer 102, sdk 61, tcgcsv 49,
 cardtrader 37, web 35, scryfall 28, palworld 15, db 7), lint/typecheck/format/build clean —
 on **vitest 4** and **bullmq 6** now (see the dependency section below). `apps/web` has
 tests — the card-image and tag-suggestion grammars. **Count these rather than
@@ -1625,11 +1625,47 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#157** is on `main` and released as **v0.12.0** (no
-migration). Production was on **0.11.0** when it was cut (the operator updated the stack
-on 2026-08-21, right after that release; whether they have re-ingested held sets to fill
-collector numbers has not been confirmed). The 0.10.2 note below describes the earlier
-state and is kept for what it explains.
+None. Everything through **#165** is on `main` and released as **v0.13.0** (no
+migration). Production was on **0.12.0** when it was cut; the operator's next steps are
+updating the stack, ingesting tcgcsv's "Palworld OFFICIAL CARD GAME", and running "Merge a
+game" (Palworld → Palworld OFFICIAL CARD GAME). Earlier notes below describe earlier
+states and are kept for what they explain.
+
+### v0.13.0 (2026-12-06)
+
+Tagged after the "Prepare v0.13.0" merge (#165), carrying #162, #163 and the dependency
+work. Tags `0.13.0`, `0.13` and `latest` all at digest `sha256:a05c7791…`, replacing
+0.12.0's `sha256:73fce434…`. **No migration.**
+
+- **Merge a game into another, by collector number** (#163) — for Palworld, now that
+  TCGPlayer has opened the category (#162 records the re-check): rows taken in through
+  `catalog-palworld` fold into tcgcsv's by exact, unique collector number, previewed, the
+  marketplace side's spellings surviving so repricing can find them.
+- **58 of 61 Dependabot alerts cleared** by in-range bumps plus **nodemailer 9 → 10.6.4**
+  (its only break is a Node ≥ 20 floor; it ships its own types, so `@types/nodemailer` is
+  gone). Smoke-tested with a real send to a local fake SMTP server, since the unit tests
+  fake the transport. The `fastify@5` override moved to `^5.12.8` with the direct
+  specifier — the first CI run of #165 failed exactly the way the override note warns.
+- **Three alerts left open on purpose**, all exact pins in tooling: `deepmerge-ts` and
+  `effect` under `@prisma/config` 6.19.3 (Prisma 6's last; even Prisma 7's config pins a
+  vulnerable `effect`), and `glob` 13 under `@nestjs/cli` 11 (build-only, not in the
+  image). Each only ever reads our own config or source. Clear them with the Prisma 7 and
+  Nest CLI 12 majors, deliberately. **Dependabot shows 7 open, not 3**: the rescan on
+  merge filed four more against that same `glob@13.0.6` and the `minimatch@10.2.6` it pulls
+  — one root, five alerts. The image ships only `glob@14.0.8` / `minimatch@11.0.10`, both
+  patched, so count roots rather than alerts before deciding anything regressed.
+- **`@types/node` majors are on the ignore list** — #160 proposed 26 against the `node:24`
+  runtime, the same refusal as v0.4.0.
+
+Verified the established way: anonymously, three tags at one digest with real amd64 +
+arm64 children; inside the pulled artifact, version 0.13.0, `nodemailer@10.6.4`,
+`fastify@5.12.8`, `find-my-way@9.10.2`, `js-yaml@5.5.1`, no `@types/nodemailer`, zero
+compiled specs, `--prod` held, `catalog-game-merge.service.js` present. Booted against a
+fresh throwaway DB: migrations applied clean and its own OpenAPI document reports
+`info.version: 0.13.0` with 77 paths including `/catalog/local/merge-games{,/preview}`.
+
+**Trying to update the stack before the image exists returns a bare 500 from Portainer**
+(the pull fails), which reads like a server fault. Check the release's image job first.
 
 **Production is on 0.10.2** (updated 2026-08-20). The operator ran the listing-rule
 back-fill over their 462 listings on 0.10.0, which is what prompted #137's Apply-button

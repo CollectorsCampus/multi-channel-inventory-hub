@@ -45,6 +45,8 @@ Catch the sales TCGPlayer saw and the hub did not, sooner.
 - **About half of all API keys would have been refused.** A key's secret is base64url,
   whose alphabet includes `_`, and the key was split on every underscore. No key had been
   created through the hub before, so nothing was affected — the first one would have been.
+- **The startup log now lists every catalog source.** `imported` registers after the list was
+  printed, so it was missing from "Registered catalog source(s)" although it was registered.
 
 ## [0.15.0] — 2026-12-13
 

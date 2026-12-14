@@ -3,6 +3,46 @@
 Notable changes, newest first. This project follows [semantic versioning](https://semver.org):
 while it is `0.x`, a minor bump may contain breaking changes, and those are called out here.
 
+## [0.14.0] — 2026-12-13
+
+TCGPlayer's listings can finally be linked. TCGPlayer has no seller API, so its pricing
+export is the only description of what a store sells there; uploading it now shows which
+listings the hub already drives, where the two disagree on quantity, and which could be
+linked to items the hub knows by exactly the same name.
+
+**No schema migration** — a clean drop-in on 0.13.0.
+
+### Added
+
+- **Compare & link listings** (a section on the TCGPlayer channel card). Upload the
+  `MyPricing` export and get, with nothing written:
+  - listings already linked, with TCGPlayer's quantity beside the hub's and a
+    **Set hub to N** button where they differ (recorded as a stock correction — and, for an
+    item also pooled on Shopify, pushed there like any other count);
+  - listings with exactly one hub item or catalogue product of the same name, each with a
+    **Link** button, plus a confirmed bulk link for those whose name _and_ set both match;
+  - listings matching several products, reported for you to choose and never picked;
+  - listings the hub does not know, and stocked hub items the export does not list.
+
+  Non-singles (sealed product, sleeves, deck boxes, playmats) by default; singles are one
+  click away. Matching is exact-name only — TCGPlayer's names are the ones tcgcsv
+  republishes, so anything looser would invent links. Linking credits no stock, and a new
+  link takes TCGPlayer's current price, so the next price download changes nothing until a
+  price is deliberately changed.
+
+- `POST /channels/:id/match/compare` and `POST /channels/:id/match/link-item`. The second
+  links a listing to an item the hub already holds, including one entered by name with no
+  catalogue reference, under exactly the same refusals as `/match/confirm`.
+- Connector SDK: `LiveListingState.description` — an optional title, set, product line and
+  condition a connector can report alongside an inventory import.
+
+### Fixed
+
+- **Stock changes no longer fail a job for every linked TCGPlayer listing.** Every change to
+  an item queues a quantity push to each channel it is pooled on, and a file-based channel
+  cannot accept one; the push is now skipped quietly instead of failing with a warning in
+  the log. Nothing reached this before, because no TCGPlayer listing had ever been linked.
+
 ## [0.13.0] — 2026-12-06
 
 TCGPlayer opened its Palworld category, and the cards that arrived through the stopgap

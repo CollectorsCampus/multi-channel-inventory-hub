@@ -28,8 +28,8 @@ tcgcsv catalog source, and the match-proposal workflow. The section keeps that h
 because it explains _why_ each landed, which the CHANGELOG does not. Everything in "After
 v0.2.0" shipped in **v0.3.0**, for the same reason.
 
-`main` is green: **1357 tests** (api 859, shopify 162, tcgplayer 104, sdk 61, tcgcsv 49,
-cardtrader 37, web 35, scryfall 28, palworld 15, db 7), lint/typecheck/format/build clean —
+`main` is green: **1392 tests** (api 892, shopify 162, tcgplayer 104, sdk 61, tcgcsv 49,
+cardtrader 37, web 37, scryfall 28, palworld 15, db 7), lint/typecheck/format/build clean —
 on **vitest 4** and **bullmq 6** now (see the dependency section below). `apps/web` has
 tests — the card-image and tag-suggestion grammars. **Count these rather than
 trusting a remembered total**: several older commits say "990", which was simply
@@ -1625,12 +1625,68 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#180** is on `main` and released as **v0.14.0** (no
-migration). The operator benched the Palworld game merge ("didn't really work") and now
-runs **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel rather
-than an export target. Their stated next wish is pulling TCGPlayer inventory through some
-webview automation — not started. Earlier notes below describe earlier states and are kept
-for what they explain.
+None. Everything through **#190** is on `main` and released as **v0.16.0** (one
+migration, `channel_exports`). The operator runs **TCGPlayer Pro with in-store kiosks**,
+so TCGPlayer is a live sales channel; the Palworld game merge is benched. Releases take a
+**minor** bump each while iterating (0.17.0 next). Earlier notes below describe earlier
+states and are kept for what they explain.
+
+### v0.16.0 (2026-12-14) — the export extension, the daily summary, quieter oversells
+
+Tagged after "Prepare v0.16.0" (#190), carrying #189. Tags `0.16.0`, `0.16` and `latest`
+all at digest `sha256:d50ca1cd…`. **One migration** (`channel_exports`, additive).
+Between 0.14.0 and this: **0.14.1** (#182, multi-select on the comparison) and **0.15.0**
+(#184, #185 — bulk "set hub to N", and carrying TCGPlayer links over to Shopify listings);
+see the CHANGELOG for those.
+
+- **`extensions/tcgplayer`** — a Manifest V3 extension, plain ES modules, no build step,
+  outside the pnpm workspace. It watches `chrome.downloads` for a `MyPricing` export,
+  re-reads the URL on `*.tcgplayer.com` with the seller's own cookies, checks the header
+  carries `TCGplayer Id`, and posts it to `POST /channels/:id/exports` with an API key.
+  It **never logs in to or clicks anything on TCGPlayer** — the seller still presses
+  Export. Hub host permission is optional and requested only on a click. **Never loaded in
+  a real browser against the live seller portal yet**: whether the portal's download URL
+  can be re-read (rather than a one-shot blob) is unproven, which is why `send.html`
+  exists as a drop-a-file fallback.
+- **API keys were half broken and nobody knew.** `resolve` split the whole key on `_`,
+  and base64url secrets contain `_`, so roughly half of all keys would have been refused.
+  No key had ever been minted through the hub. Pinned by a test that mints until a secret
+  contains one. **Key management is session-only** — `requireSession` checks
+  `request.sessionCsrfToken`, which only cookie sessions set — so a leaked key cannot mint
+  more keys.
+- **`ChannelExport`** keeps the newest ten exports per channel, so the card can say "last
+  compared X ago" and compare again without a re-upload. `likelySold` is a linked row
+  where TCGPlayer holds fewer than the hub — usually a kiosk sale the hub never heard of.
+- **Cloudflare Access**: the extension sends an optional service token as
+  `CF-Access-Client-Id`/`-Secret` and uses `redirect: 'manual'`, so an Access login
+  redirect is named rather than surfacing as a bare network error. Proven against a
+  stand-in gate only. If Access is ever put in front of the hub, **`/api/webhooks/*` needs
+  a Bypass policy** or Shopify sales stop arriving.
+- **The daily sales summary reads `SyncEvent`, not `StockMovement`**, because the log is
+  the one place every sale lands: an oversold sale moves no stock (delta 0) and a sale for
+  an unlinked listing moves none at all — and those two are exactly what manual
+  reconciliation is for. The inbound worker's `finish` payload now keeps `sale: event`;
+  rows written before 0.16.0 lack it and are counted as "details not kept". An **hourly**
+  BullMQ tick (`SALES_SUMMARY_PATTERN`, not an env var) asks the service whether it is
+  time, so the hour and IANA time zone are plain settings; the day sent is recorded in
+  `notify.summary.lastSentFor` **after** sending, so a failure retries next hour and a
+  duplicate is preferred to a gap. Day boundaries use the `Intl` offset trick, tested
+  across the 23-hour DST day. Preview and send-now endpoints exist; send-now does not
+  mark the day.
+- **Oversell severity is a setting** (`notify.email.oversellSeverity`, default `warning`)
+  — the operator was being emailed a critical per sale of uncounted stock. It lives with
+  the email settings but governs the alert itself, emailed or not. Alerts now name the
+  item (`itemLabel`) and order and set `inventoryItemId`.
+- **The catalog-source boot log now includes `imported`** — printed on
+  `onApplicationBootstrap` instead of the registry's own init hook. Earlier releases'
+  verification notes warn that the log cannot prove `imported`; from 0.16.0 it can.
+
+Verified the established way: anonymously, three tags at one digest with real amd64 +
+arm64 children; inside the artifact, version 0.16.0, the migration, the summary / exports /
+api-keys files built, zero compiled specs, zero dev deps, pins intact (`fastify@5.12.8`,
+`find-my-way@9.10.2`, `js-yaml@5.5.1`, `nodemailer@10.6.4`). Booted against a fresh DB:
+11 migrations applied, `info.version: 0.16.0`, 88 paths, the summary tick scheduled, and
+the source log listing all five sources.
 
 ### v0.14.0 (2026-12-13) — compare & link a TCGPlayer export
 

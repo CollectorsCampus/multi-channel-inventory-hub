@@ -3,7 +3,7 @@
 Notable changes, newest first. This project follows [semantic versioning](https://semver.org):
 while it is `0.x`, a minor bump may contain breaking changes, and those are called out here.
 
-## [0.14.2] — 2026-12-13
+## [0.15.0] — 2026-12-13
 
 Finish the TCGPlayer comparison in bulk, then carry the links over to the storefront.
 

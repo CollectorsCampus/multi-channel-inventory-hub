@@ -131,3 +131,25 @@ export class ConfirmMatchesDto {
   @IsBoolean()
   writeSkuToChannel?: boolean;
 }
+
+export class LinkItemDto {
+  @ApiProperty({ description: "The channel's own id for the listing — a TCGplayer Id." })
+  @IsString()
+  @MaxLength(200)
+  externalListingId!: string;
+
+  @ApiProperty({ description: 'The inventory item that should drive it.' })
+  @IsString()
+  @MaxLength(64)
+  inventoryItemId!: string;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description: 'Cents. Omitted leaves the allocation price as it is.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  price?: number;
+}

@@ -380,6 +380,37 @@ export interface LiveListingState {
   price?: number;
   currency?: string;
   active: boolean;
+  /**
+   * What the platform says this listing *is*, where it says so.
+   *
+   * Optional, and evidence rather than identity: the id is what links a listing
+   * to the ledger, and nothing here may stand in for it. It exists for a file
+   * export, where the listing's own description arrives in the same row as its
+   * quantity and is the only thing that can propose a link for a listing the hub
+   * has never seen. A live API read has no reason to fill it.
+   */
+  description?: ListingDescription;
+}
+
+/** See {@link LiveListingState.description}. */
+export interface ListingDescription {
+  /** The product's name as the platform spells it. */
+  title: string;
+  setName?: string;
+  /**
+   * The platform's grouping above a set — "Pokemon", "Deck Boxes". On a
+   * marketplace whose catalogue the hub also ingests, this is the catalogue's
+   * game name.
+   */
+  productLine?: string;
+  /**
+   * The platform's condition text translated into SKU vocabulary — `SEALED`,
+   * `NM` — **only when it translates cleanly**. Absent rather than guessed; the
+   * core treats absence as "unknown", never as a default.
+   */
+  condition?: string;
+  printing?: string;
+  language?: string;
 }
 
 // ---------------------------------------------------------------------------

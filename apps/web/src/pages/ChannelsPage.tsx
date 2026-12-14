@@ -20,6 +20,7 @@ import {
   type ReconcileOutcome,
 } from '../api/channels';
 import { SchemaForm, SecretFields } from '../components/SchemaForm';
+import { ExportComparison } from '../components/ExportComparison';
 import { ApiError } from '../api/client';
 import {
   MAX_ITEMS,
@@ -393,6 +394,7 @@ function ChannelCard({ channel }: { channel: Channel }) {
         <Reconciliation channel={channel} />
 
         <FileTransport channel={channel} />
+        <ListingComparison channel={channel} />
 
         {editing && connector ? (
           <form
@@ -2423,6 +2425,22 @@ function FileTransport({ channel }: { channel: Channel }) {
   );
 }
 
+/**
+ * Compare a file channel's inventory export with the ledger, and link listings.
+ *
+ * Separate from the manual-sync upload above because it answers a different
+ * question: not "what changed" but "which of these listings does the hub drive,
+ * and which could it". Rendered from the capability, like everything here.
+ */
+function ListingComparison({ channel }: { channel: Channel }) {
+  if (!channel.capabilities.includes('inventory.import')) return null;
+  return (
+    <ChannelSection title="Compare & link listings">
+      <ExportComparison channelId={channel.id} />
+    </ChannelSection>
+  );
+}
+
 function UploadButton({
   label,
   kind,
@@ -2503,9 +2521,10 @@ function ImportResult({ summary }: { summary: ImportSummary }) {
         <p className="field-hint">
           Read {summary.recordCount} listing{summary.recordCount === 1 ? '' : 's'} from{' '}
           <code>{summary.filename}</code>.{' '}
-          {summary.unmappedCount ? `${summary.unmappedCount} are not managed here. ` : ''}
-          <strong>Nothing was changed</strong> — inventory exports are a report until reconciliation
-          ships.
+          {summary.unmappedCount
+            ? `${summary.unmappedCount} are not linked to anything here — "Compare & link listings" below can link them. `
+            : ''}
+          <strong>Nothing was changed</strong> — an inventory export is a report.
         </p>
       )}
 

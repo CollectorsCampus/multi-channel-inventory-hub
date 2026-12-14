@@ -127,10 +127,19 @@ export class OutboundWorker implements OnModuleInit, OnModuleDestroy {
 
     const capability = REQUIRED_CAPABILITY[operation];
     if (!hasCapability(connector.capabilities, capability)) {
-      // Capabilities are declared so the core can degrade gracefully (§5).
-      // Reaching here means something queued work the channel cannot do, which
-      // no amount of retrying fixes.
-      throw new UnrecoverableError(`Connector "${connector.key}" does not support ${capability}.`);
+      // Capabilities are declared so the core can degrade gracefully (§5), and
+      // this is that degradation. Every stock change re-derives each pooled
+      // allocation and queues a push for it, whatever the channel — so a
+      // file-based channel like TCGPlayer, which moves stock by upload and
+      // declares no `listing.quantity`, receives pushes it can never perform.
+      // That is expected, not a fault: failing the job would log a warning per
+      // stock change for every linked listing, which teaches the operator to
+      // ignore the log.
+      this.logger.debug(
+        `Connector "${connector.key}" does not declare ${capability}; skipping ${operation} for ` +
+          `allocation ${allocationId}.`,
+      );
+      return;
     }
 
     const syncEventId = await this.syncEvents.begin({

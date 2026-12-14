@@ -158,3 +158,104 @@ export function describeReason(reason: MatchReason): string {
       return 'partial name';
   }
 }
+
+// ---------------------------------------------------------------------------
+// Comparing a platform's own export against the ledger
+// ---------------------------------------------------------------------------
+
+export type CompareScope = 'non-singles' | 'all';
+export type CompareStatus = 'linked' | 'proposed' | 'ambiguous' | 'unmatched';
+
+export interface CompareCandidate {
+  kind: 'inventory' | 'catalog';
+  catalogItemId: string;
+  name: string;
+  setName: string | null;
+  game: string | null;
+  evidence: 'name-and-set' | 'name';
+  inventoryItemId?: string;
+  onHand?: number;
+  attribution?: { sourceKey: string; sourceId: string };
+  alreadyLinkedTo?: string;
+}
+
+export interface CompareRow {
+  externalListingId: string;
+  title: string;
+  setName?: string;
+  productLine?: string;
+  condition?: string;
+  printing?: string;
+  language?: string;
+  platformQuantity: number;
+  platformPrice?: number;
+  status: CompareStatus;
+  item?: { inventoryItemId: string; name: string; setName: string | null; onHand: number };
+  quantityDiffers?: boolean;
+  candidates: CompareCandidate[];
+}
+
+export interface HubOnlyItem {
+  inventoryItemId: string;
+  name: string;
+  setName: string | null;
+  game: string | null;
+  condition: string;
+  onHand: number;
+  linkedListingId: string | null;
+  linkedElsewhere: boolean;
+}
+
+export interface ComparisonReport {
+  filename: string;
+  scope: CompareScope;
+  problems: Array<{ line?: number; message: string }>;
+  rows: CompareRow[];
+  hubOnly: HubOnlyItem[];
+  summary: {
+    rows: number;
+    linked: number;
+    differing: number;
+    proposed: number;
+    ambiguous: number;
+    unmatched: number;
+    hubOnly: number;
+    outOfScope: number;
+  };
+}
+
+/** Compare an uploaded inventory export with the ledger. Reads only. */
+export function useCompareExport(channelInstanceId: string) {
+  return useMutation({
+    mutationFn: ({ file, scope }: { file: File; scope: CompareScope }) =>
+      apiFetch<ComparisonReport>(
+        `/channels/${channelInstanceId}/match/compare?${new URLSearchParams({
+          scope,
+          filename: file.name,
+        })}`,
+        {
+          method: 'POST',
+          // Set explicitly: an OS may report a .csv as application/vnd.ms-excel,
+          // and the server only parses text/csv.
+          headers: { 'Content-Type': 'text/csv' },
+          body: file,
+        },
+      ),
+  });
+}
+
+/** Link a listing to an inventory item the hub already holds. Credits no stock. */
+export function useLinkItem(channelInstanceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { externalListingId: string; inventoryItemId: string; price?: number }) =>
+      apiFetch<{ outcome: 'linked' | 'unchanged' }>(
+        `/channels/${channelInstanceId}/match/link-item`,
+        { method: 'POST', body: JSON.stringify(body) },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['inventory', 'list'] });
+      void queryClient.invalidateQueries({ queryKey: ['channels'] });
+    },
+  });
+}

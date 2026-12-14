@@ -5,6 +5,25 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+Link what the TCGPlayer comparison could not, and send pull sheets from the browser.
+
+**No schema migration.**
+
+### Added
+
+- **Find a match for a listing the hub does not know.** Each row under "listings the hub does
+  not know" has a **Find a match** search over what the hub holds and the local catalogue,
+  starting from the listing's name without TCGPlayer's qualifiers. Link a held item directly,
+  or a catalogue product with its condition, printing and language — prefilled from what
+  TCGPlayer says about the listing — adding it to the hub at 0. Nothing is proposed for you:
+  the comparison already found no exact name, so the match is yours to judge.
+- **The extension sends pull sheets too.** Download one (Orders → Pull Sheet) and its sales
+  are recorded in the hub, exactly as uploading it on the channel card does — each sale once,
+  so sending the same sheet again records nothing new. The popup says how many sales went, or
+  that the file was already sent. Files are told apart by their header, never their name.
+  Through a new `POST /channels/:id/exports/sales`, which an editor's key can call; the
+  channel card's upload stays admin-only.
+
 ## [0.16.0] — 2026-12-14
 
 Catch the sales TCGPlayer saw and the hub did not, sooner.

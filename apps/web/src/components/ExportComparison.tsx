@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { formatPrice, useSetLedgerQuantity } from '../api/inventory';
+import { formatPrice, useInventoryList, useSetLedgerQuantity } from '../api/inventory';
+import { useLocalSearch, type CatalogCandidate } from '../api/catalog';
+import { SKU_CONDITIONS, SKU_LANGUAGES } from '../constants';
 import { CrossChannelLinks } from './CrossChannelLinks';
 import { timeAgo } from '../timeAgo';
+import { searchStart } from '../searchStart';
 import {
   useCompareExport,
   useCompareLatest,
@@ -212,37 +215,12 @@ function ComparisonResult({
       <CrossChannelLinks fromChannelId={channelId} />
 
       {unmatched.length > 0 && (
-        <details>
-          <summary>
-            {unmatched.length} listing{unmatched.length === 1 ? '' : 's'} the hub does not know
-          </summary>
-          <p className="field-hint">
-            No item or catalogue product has this exact name. Take the item in on the Intake screen
-            (or ingest its set on Catalog), then compare again.
-          </p>
-          <table className="compact compare-table">
-            <thead>
-              <tr>
-                <th>TCGPlayer product</th>
-                <th>Product line</th>
-                <th className="num">Qty</th>
-                <th className="num">Price</th>
-              </tr>
-            </thead>
-            <tbody>
-              {unmatched.map((row) => (
-                <tr key={row.externalListingId}>
-                  <td>
-                    <ListingCell row={row} />
-                  </td>
-                  <td>{row.productLine ?? '—'}</td>
-                  <td className="num">{row.platformQuantity}</td>
-                  <td className="num">{formatPrice(row.platformPrice ?? null)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
+        <UnknownListings
+          channelId={channelId}
+          rows={unmatched}
+          linkedNow={linkedNow}
+          onLinked={onLinked}
+        />
       )}
 
       {report.hubOnly.length > 0 && (
@@ -323,6 +301,330 @@ function ComparisonResult({
         </details>
       )}
     </>
+  );
+}
+
+/**
+ * Listings nothing in the hub has the exact name of — usually a name spelled
+ * differently, or a product whose set was never ingested.
+ *
+ * Each row can be searched by hand: items the hub holds, then the local
+ * catalogue. Nothing is proposed for the operator here — the comparison already
+ * found no exact name, so any match is the operator's judgement, made one row
+ * at a time. A held item links by id; a catalogue product goes through the same
+ * confirmation as everywhere else, adding the item at 0.
+ */
+function UnknownListings({
+  channelId,
+  rows,
+  linkedNow,
+  onLinked,
+}: {
+  channelId: string;
+  rows: CompareRow[];
+  linkedNow: Record<string, string>;
+  onLinked: (externalListingId: string, label: string) => void;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const remaining = rows.filter((row) => !linkedNow[row.externalListingId]).length;
+
+  return (
+    <details>
+      <summary>
+        {rows.length} listing{rows.length === 1 ? '' : 's'} the hub does not know
+        {remaining < rows.length && <> — {rows.length - remaining} linked now</>}
+      </summary>
+      <p className="field-hint">
+        No item or catalogue product has this exact name. <strong>Find a match</strong> searches
+        what the hub holds and the local catalogue, so you can link it yourself. If nothing turns
+        up, take it in on the Intake screen (or ingest its set on Catalog) and compare again.
+      </p>
+      <table className="compact compare-table">
+        <thead>
+          <tr>
+            <th>TCGPlayer product</th>
+            <th>Product line</th>
+            <th className="num">Qty</th>
+            <th className="num">Price</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.flatMap((row) => {
+            const id = row.externalListingId;
+            const linked = linkedNow[id];
+            const out = [
+              <tr key={id}>
+                <td>
+                  <ListingCell row={row} />
+                </td>
+                <td>{row.productLine ?? '—'}</td>
+                <td className="num">{row.platformQuantity}</td>
+                <td className="num">{formatPrice(row.platformPrice ?? null)}</td>
+                <td className="nowrap">
+                  {linked ? (
+                    <span className="chip">Linked to {linked}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-expanded={open === id}
+                      onClick={() => setOpen(open === id ? null : id)}
+                    >
+                      {open === id ? 'Close' : 'Find a match'}
+                    </button>
+                  )}
+                </td>
+              </tr>,
+            ];
+            if (open === id && !linked) {
+              out.push(
+                <tr key={`${id}-find`} className="find-row">
+                  <td colSpan={5}>
+                    <FindMatch
+                      channelId={channelId}
+                      row={row}
+                      onLinked={(label) => {
+                        onLinked(id, label);
+                        setOpen(null);
+                      }}
+                    />
+                  </td>
+                </tr>,
+              );
+            }
+            return out;
+          })}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+/**
+ * The search for one unknown listing. Starts from its name without the
+ * parenthesised and dashed qualifiers TCGPlayer adds, since those are what most
+ * often stop an exact match — and stays editable, because the right words are
+ * the operator's to find.
+ */
+function FindMatch({
+  channelId,
+  row,
+  onLinked,
+}: {
+  channelId: string;
+  row: CompareRow;
+  onLinked: (label: string) => void;
+}) {
+  const [text, setText] = useState(() => searchStart(row.title));
+  const held = useInventoryList({ search: text.trim(), pageSize: 8 });
+  const catalog = useLocalSearch(text);
+  const linkItem = useLinkItem(channelId);
+  const confirm = useConfirmMatches(channelId);
+
+  const [picked, setPicked] = useState<CatalogCandidate | null>(null);
+  const [condition, setCondition] = useState(row.condition ?? 'NM');
+  const [printing, setPrinting] = useState(row.printing ?? 'NORMAL');
+  const [language, setLanguage] = useState(row.language ?? 'EN');
+  const [error, setError] = useState<string | null>(null);
+
+  const searching = text.trim().length >= 2;
+  const items = searching ? (held.data?.items ?? []) : [];
+  const products = searching ? (catalog.data?.candidates ?? []) : [];
+  const price = row.platformPrice !== undefined ? { price: row.platformPrice } : {};
+  const busy = linkItem.isPending || confirm.isPending;
+
+  const linkHeld = async (inventoryItemId: string, label: string) => {
+    setError(null);
+    try {
+      await linkItem.mutateAsync({
+        externalListingId: row.externalListingId,
+        inventoryItemId,
+        ...price,
+      });
+      onLinked(label);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const linkProduct = async () => {
+    if (!picked) return;
+    setError(null);
+    try {
+      const result = await confirm.mutateAsync({
+        links: [
+          {
+            externalListingId: row.externalListingId,
+            sourceKey: picked.sourceKey,
+            sourceId: picked.sourceId,
+            condition,
+            printing,
+            language,
+            ...price,
+          },
+        ],
+      });
+      if (result.problems.length > 0) setError(result.problems.map((p) => p.message).join('; '));
+      else onLinked(picked.name);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const printings = [
+    ...new Set([printing, ...(picked?.printings?.length ? picked.printings : ['NORMAL', 'FOIL'])]),
+  ];
+
+  return (
+    <div className="find-match">
+      <div className="inline-form">
+        <input
+          type="search"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setPicked(null);
+          }}
+          aria-label={`Search for ${row.title}`}
+          autoFocus
+        />
+        {(held.isFetching || catalog.isFetching) && <span className="muted">Searching…</span>}
+      </div>
+
+      <h4>Held in the hub</h4>
+      {items.length === 0 ? (
+        <p className="muted">
+          {searching ? 'No held item matches.' : 'Type at least two letters.'}
+        </p>
+      ) : (
+        <ul className="candidates">
+          {items.map((item) => {
+            const elsewhere = item.allocations.find(
+              (a) =>
+                a.channelInstanceId === channelId &&
+                a.externalListingId !== null &&
+                a.externalListingId !== row.externalListingId,
+            );
+            return (
+              <li key={item.inventoryItemId}>
+                <span className="candidate-body">
+                  <span className="cell-title">{item.name}</span>
+                  <span className="cell-sub">
+                    {[
+                      item.setName,
+                      item.game,
+                      `${item.condition} ${item.printing} ${item.language}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}{' '}
+                    · {item.quantityOnHand} on hand
+                  </span>
+                </span>
+                {elsewhere ? (
+                  <span className="muted">
+                    already linked to <code>{elsewhere.externalListingId}</code>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void linkHeld(item.inventoryItemId, item.name)}
+                  >
+                    Link
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <h4>In the catalogue, not held yet</h4>
+      {products.length === 0 ? (
+        <p className="muted">
+          {searching
+            ? 'Nothing in the local catalogue matches. If its set was never ingested, ingest it on Catalog first.'
+            : 'Type at least two letters.'}
+        </p>
+      ) : (
+        <>
+          <ul className="candidates">
+            {products.slice(0, 8).map((candidate) => (
+              <li key={`${candidate.sourceKey}:${candidate.sourceId}`}>
+                <label className="inline-check">
+                  <input
+                    type="radio"
+                    name={`find-${row.externalListingId}`}
+                    checked={
+                      picked?.sourceKey === candidate.sourceKey &&
+                      picked?.sourceId === candidate.sourceId
+                    }
+                    onChange={() => setPicked(candidate)}
+                  />
+                  <span className="candidate-body">
+                    <span className="cell-title">{candidate.name}</span>
+                    <span className="cell-sub">
+                      {[candidate.setName, candidate.game].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {products.length > 8 && (
+            <p className="field-hint">Showing 8 of {products.length} — narrow the search.</p>
+          )}
+          <div className="inline-form">
+            <label htmlFor={`find-cond-${row.externalListingId}`}>Condition</label>
+            <select
+              id={`find-cond-${row.externalListingId}`}
+              value={condition}
+              onChange={(e) => setCondition(e.target.value)}
+            >
+              {SKU_CONDITIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <label htmlFor={`find-print-${row.externalListingId}`}>Printing</label>
+            <select
+              id={`find-print-${row.externalListingId}`}
+              value={printing}
+              onChange={(e) => setPrinting(e.target.value)}
+            >
+              {printings.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <label htmlFor={`find-lang-${row.externalListingId}`}>Language</label>
+            <select
+              id={`find-lang-${row.externalListingId}`}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
+              {SKU_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" disabled={!picked || busy} onClick={() => void linkProduct()}>
+              {confirm.isPending ? 'Linking…' : 'Link to this product'}
+            </button>
+          </div>
+          <p className="field-hint">
+            Adds the item to the hub at 0 and links it — no stock is counted. Condition, printing
+            and language start from what TCGPlayer says about this listing.
+          </p>
+        </>
+      )}
+
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 

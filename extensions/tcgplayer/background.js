@@ -1,10 +1,11 @@
-import { PRICING_EXPORT, checkCsv, configured, record, sendExport, settings } from './hub.js';
+import { TCGPLAYER_FILE, configured, record, sendFile, settings } from './hub.js';
 
 /**
- * When a TCGPlayer pricing export finishes downloading, send it to the hub.
+ * When a TCGPlayer pricing export or pull sheet finishes downloading, send it
+ * to the hub.
  *
  * The extension never logs in to anything and never clicks anything: you
- * press Export From Live yourself, in your own signed-in tab, exactly as
+ * press Export From Live (or download a pull sheet) yourself, in your own signed-in tab, exactly as
  * before. This only notices the file arriving and hands it over, so the hub
  * can compare it without a second trip through a file picker.
  *
@@ -19,7 +20,7 @@ chrome.downloads.onChanged.addListener(async (delta) => {
   if (delta.state?.current !== 'complete') return;
 
   const [item] = await chrome.downloads.search({ id: delta.id });
-  if (!item || !PRICING_EXPORT.test(item.filename)) return;
+  if (!item || !TCGPLAYER_FILE.test(item.filename)) return;
 
   const s = await settings();
   if (!s.autoSend) return;
@@ -48,9 +49,8 @@ chrome.downloads.onChanged.addListener(async (delta) => {
   }
 
   try {
-    checkCsv(csv);
-    const stored = await sendExport(s, filename, csv);
-    await record({ ok: true, filename, rows: stored.rows, channelName: s.channelName });
+    const sent = await sendFile(s, filename, csv);
+    await record({ ok: true, filename, summary: sent.summary, channelName: s.channelName });
   } catch (error) {
     await record({ ok: false, filename, message: error.message });
   }

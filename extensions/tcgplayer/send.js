@@ -1,4 +1,4 @@
-import { checkCsv, configured, hubPage, record, sendExport, settings } from './hub.js';
+import { configured, hubPage, record, sendFile, settings } from './hub.js';
 
 const s = await settings();
 const result = document.getElementById('result');
@@ -15,14 +15,18 @@ async function send(file) {
   result.textContent = `Sending ${file.name}…`;
   try {
     const csv = await file.text();
-    checkCsv(csv);
-    const stored = await sendExport(s, file.name, csv);
-    await record({ ok: true, filename: file.name, rows: stored.rows, channelName: s.channelName });
+    const sent = await sendFile(s, file.name, csv);
+    await record({
+      ok: true,
+      filename: file.name,
+      summary: sent.summary,
+      channelName: s.channelName,
+    });
     result.className = 'ok';
-    result.textContent = `Sent: ${stored.rows} listings. `;
+    result.textContent = `Sent: ${sent.summary}. `;
     const link = document.createElement('a');
-    link.href = hubPage(s, '/channels');
-    link.textContent = 'Compare it in the hub';
+    link.href = hubPage(s, sent.kind === 'pricing' ? '/channels' : '/activity');
+    link.textContent = sent.kind === 'pricing' ? 'Compare it in the hub' : 'See it in the hub';
     link.target = '_blank';
     result.append(link);
   } catch (error) {

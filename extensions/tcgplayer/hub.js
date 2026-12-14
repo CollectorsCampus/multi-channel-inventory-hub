@@ -6,11 +6,18 @@
  * because a key is not an ambient credential a browser could replay.
  */
 
-/** TCGPlayer names its pricing export `TCGplayer__MyPricing_<date>_<time>.csv`. */
-export const PRICING_EXPORT = /MyPricing[^\\/]*\.csv$/i;
+/**
+ * The two TCGPlayer files the hub takes, by download name:
+ * `TCGplayer__MyPricing_<date>_<time>.csv` and `TCGplayer_PullSheet_<date>_<time>.csv`.
+ * The name only decides whether to look; the header decides what the file is.
+ */
+export const TCGPLAYER_FILE = /(MyPricing|PullSheet)[^\\/]*\.csv$/i;
 
 /** The header every pricing export starts with — checked before anything is sent. */
 export const PRICING_HEADER = 'TCGplayer Id';
+
+/** Columns only a pull sheet has. `Order Quantity` is what carries each order's sales. */
+export const PULL_SHEET_HEADERS = ['SkuId', 'Order Quantity'];
 
 export async function settings() {
   const stored = await chrome.storage.local.get([
@@ -112,7 +119,7 @@ export function targets(s) {
 }
 
 /** Send an export. The hub parses it and refuses anything that is not a pricing export. */
-export function sendExport(s, filename, csv) {
+function sendExport(s, filename, csv) {
   return hubFetch(
     s,
     `/channels/${encodeURIComponent(s.channelId)}/exports?${new URLSearchParams({ filename })}`,
@@ -124,14 +131,54 @@ export function sendExport(s, filename, csv) {
   );
 }
 
-/** Refuse anything that is obviously not a pricing export before it leaves the browser. */
-export function checkCsv(csv) {
+/** Send a pull sheet. The hub records each sale once, however often the file arrives. */
+function sendSales(s, filename, csv) {
+  return hubFetch(
+    s,
+    `/channels/${encodeURIComponent(s.channelId)}/exports/sales?${new URLSearchParams({ filename })}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/csv' },
+      body: csv,
+    },
+  );
+}
+
+/**
+ * Which file this is, from its header — or an error before anything leaves the
+ * browser. Never from the name: a renamed file is still what its columns say.
+ */
+export function kindOf(csv) {
   const firstLine = csv.slice(0, 500).split(/\r?\n/, 1)[0] ?? '';
-  if (!firstLine.includes(PRICING_HEADER)) {
-    throw new Error(
-      'This is not TCGPlayer’s pricing export (MyPricing). Use Pricing → Export From Live.',
-    );
+  if (firstLine.includes(PRICING_HEADER)) return 'pricing';
+  if (PULL_SHEET_HEADERS.every((h) => firstLine.includes(h))) return 'pullsheet';
+  throw new Error(
+    'This is neither TCGPlayer’s pricing export (Pricing → Export From Live) nor a pull sheet ' +
+      '(Orders → Pull Sheet).',
+  );
+}
+
+/**
+ * Send either file to where it belongs, and say in a line what happened.
+ * A pricing export is only stored, for a comparison; a pull sheet records sales.
+ */
+export async function sendFile(s, filename, csv) {
+  const kind = kindOf(csv);
+  if (kind === 'pricing') {
+    const stored = await sendExport(s, filename, csv);
+    return { kind, summary: `${stored.rows} listings, ready to compare` };
   }
+  const result = await sendSales(s, filename, csv);
+  const sales = `${result.recordCount} sale${result.recordCount === 1 ? '' : 's'}`;
+  const problems = result.problems?.length
+    ? ` (${result.problems.length} line${result.problems.length === 1 ? '' : 's'} could not be read — upload it on the channel card to see which)`
+    : '';
+  return {
+    kind,
+    summary: result.duplicate
+      ? `already sent — ${sales}, nothing new to record`
+      : `${sales} sent to be recorded${problems}`,
+  };
 }
 
 /** The last thing that happened, for the popup. */

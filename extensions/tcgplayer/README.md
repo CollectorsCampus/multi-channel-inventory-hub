@@ -1,12 +1,17 @@
 # Inventory Hub — TCGPlayer export extension
 
-Sends TCGPlayer's pricing export (`TCGplayer__MyPricing_….csv`) to your hub the moment you
-download it, so the TCGPlayer channel card can compare it without you opening a file picker.
+Sends two TCGPlayer files to your hub the moment you download them, without a file picker:
+
+- the **pricing export** (`TCGplayer__MyPricing_….csv`), which the TCGPlayer channel card
+  compares against the hub; and
+- a **pull sheet** (`TCGplayer_PullSheet_….csv`), whose sales the hub records — each sale
+  once, keyed on its order and SKU, so sending the same pull sheet again records nothing new.
 
 **It never logs in to TCGPlayer and never clicks anything there.** You press _Export From
 Live_ yourself, in your own signed-in seller portal tab, exactly as before. The extension
-only notices the file arriving and hands it to the hub. Nothing in the hub changes until you
-compare the export and choose what to apply.
+only notices the file arriving and hands it to the hub. A pricing export changes nothing until
+you compare it and choose what to apply; a pull sheet records its sales, exactly as uploading it
+on the channel card does.
 
 Works in Chrome and Edge (Manifest V3, version 116 or later).
 
@@ -47,6 +52,10 @@ reaching the hub. The hub verifies Shopify's signature on every delivery itself.
   _"A new export arrived …"_ with a **Compare it** button. Listings TCGPlayer holds fewer of
   than the hub — usually in-store or online sales the hub never heard about — are listed
   first, tagged _Probably sold_, with **Select these N** to fix them together.
+- **Orders → Pull Sheet**: the sales on it are recorded in the hub and stock comes down. Do it
+  **before you ship** — a pull sheet only lists orders still awaiting fulfilment, so an order
+  shipped first drops off it and is never recorded. The popup says how many sales were sent, or
+  that the file was already sent.
 
 ### When the badge shows **…**
 
@@ -61,9 +70,10 @@ step instead of four.
 - The API key, the hub address and any Access service token live in this browser's extension
   storage and are sent nowhere but your hub. The key can be revoked in the hub, and the token
   in Cloudflare, at any time.
-- Only files named like a pricing export are touched, and the first line must carry TCGPlayer's
-  pricing header before anything is sent. The hub parses it again and refuses anything else.
-  Pull sheets, shipping exports and packing slips are never read.
+- Only files named like a pricing export or a pull sheet are touched, and the first line must
+  carry that file's header before anything is sent. The hub parses it again and refuses anything
+  else. A pull sheet holds products and order numbers, no customer details. **Shipping exports
+  and packing slips, which carry customers' names and addresses, are never read.**
 - TCGPlayer's API terms prohibit collecting their content by "automated means", naming
   browser plugins and add-ons. This extension downloads nothing on its own — it moves a file
   you exported by hand — but whether that is acceptable is TCGPlayer's call, not ours. Ask

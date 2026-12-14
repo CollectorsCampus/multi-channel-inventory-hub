@@ -3,6 +3,36 @@
 Notable changes, newest first. This project follows [semantic versioning](https://semver.org):
 while it is `0.x`, a minor bump may contain breaking changes, and those are called out here.
 
+## [0.15.0] — 2026-12-13
+
+Finish the TCGPlayer comparison in bulk, then carry the links over to the storefront.
+
+**No schema migration** — a clean drop-in on 0.14.1.
+
+### Added
+
+- **Find these items on the storefront.** Below the TCGPlayer comparison, a new section
+  searches every listing on each storefront channel (Shopify) for the items linked on
+  TCGPlayer but not linked there yet, and offers each with its evidence — the hub's own SKU
+  code, an external id, name and set, or a name resemblance — so one item ends up tied to
+  its TCGPlayer id and its Shopify listing. Ties are never resolved for you: two listings
+  for one item, or one listing fitting two items, wait for you to pick. Searching changes
+  nothing.
+- **Linking keeps the store's count by default.** Each offered listing shows the store's
+  current stock beside the hub's. Where they differ, linking first sets the hub to the
+  store's number, so nothing on the storefront changes; pushing the hub's count instead is
+  an explicit choice in the confirmation. (On real data most items linked from an export
+  are not yet counted in the hub, and pushing 0 would take them off sale.)
+
+### Changed
+
+- **Set several hub counts from TCGPlayer at once.** The "TCGPlayer and the hub disagree"
+  table has checkboxes, select-all and a confirmed bar, as linking does. A row whose item
+  is also on another channel says so, and the confirmation counts them — setting the hub's
+  count updates those listings too.
+- Channels are named with their connector in these screens, since a business usually names
+  both its stores after itself.
+
 ## [0.14.1] — 2026-12-13
 
 Linking a whole TCGPlayer export no longer takes a click per row.

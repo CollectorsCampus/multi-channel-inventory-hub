@@ -1407,3 +1407,22 @@ code {
   border: 1px solid var(--border);
   border-radius: 4px;
 }
+
+/* A per-row search opened under an unknown listing in the TCGPlayer comparison. */
+.find-row > td {
+  background: var(--surface-2);
+}
+.find-match h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+.find-match .candidates li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* A cell whose button or chip should never wrap onto two lines. */
+.nowrap {
+  white-space: nowrap;
+}

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module';
+import { ChannelsModule } from '../channels/channels.module';
 import { ConnectorsModule } from '../connectors/connectors.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { MatchingService } from './matching.service';
@@ -15,7 +16,7 @@ import { ChannelExportsController, ExportTargetsController } from './channel-exp
  * platform's own exports (`ChannelExport`), which a comparison reads.
  */
 @Module({
-  imports: [CatalogModule, ConnectorsModule, InventoryModule],
+  imports: [CatalogModule, ChannelsModule, ConnectorsModule, InventoryModule],
   controllers: [MatchingController, ChannelExportsController, ExportTargetsController],
   providers: [MatchingService, ListingComparisonService, ChannelExportsService],
   exports: [MatchingService],

@@ -19,7 +19,7 @@ if (lastResult) {
   const when = new Date(lastResult.at).toLocaleString();
   if (lastResult.ok) {
     last.className = 'ok';
-    last.textContent = `Sent ${lastResult.filename} (${lastResult.rows} listings) at ${when}. Compare it on the hub’s Channels page.`;
+    last.textContent = `Sent ${lastResult.filename} (${lastResult.summary ?? `${lastResult.rows} listings`}) at ${when}.`;
   } else {
     last.className = 'error';
     last.textContent = `${lastResult.filename ? `${lastResult.filename}: ` : ''}${lastResult.message} (${when})`;

@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Get, Param, Post, Query, Req } from '@
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { RequireRole } from '../auth/decorators';
+import { ChannelFilesService } from '../channels/channel-files.service';
 import { ChannelExportsService } from './channel-exports.service';
 import { cleanFilename } from './upload';
 
@@ -15,7 +16,10 @@ import { cleanFilename } from './upload';
 @ApiTags('matching')
 @Controller('channels/:id/exports')
 export class ChannelExportsController {
-  constructor(private readonly exports: ChannelExportsService) {}
+  constructor(
+    private readonly exports: ChannelExportsService,
+    private readonly files: ChannelFilesService,
+  ) {}
 
   @Post()
   @RequireRole('editor')
@@ -43,6 +47,43 @@ export class ChannelExportsController {
       { filename: cleanFilename(filename), content },
       'extension',
     );
+  }
+
+  /**
+   * A platform's sales file (TCGPlayer's pull sheet), from the extension.
+   *
+   * The same import as the channel card's Manual sync upload — parsed, stored as an
+   * inbound event and applied by the inbound worker, every sale keyed on its
+   * order and SKU, so sending the same file twice records nothing twice. Editor
+   * rather than the upload route's admin, because this is what the extension's
+   * key can do: recording a sale moves stock no further than an editor's own
+   * quantity edit can, and a key for the extension should not need to be an
+   * admin's.
+   */
+  @Post('sales')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Receive a sales file for this channel (the browser extension).',
+    description:
+      'The raw file as text/csv — for TCGPlayer, the pull sheet. Refused if it is not that ' +
+      'platform’s sales file. Each sale is applied once, however often the file arrives.',
+  })
+  @ApiBody({ description: 'The raw sales file, as text/csv.', schema: { type: 'string' } })
+  receiveSales(
+    @Param('id') channelInstanceId: string,
+    @Query('filename') filename: string | undefined,
+    @Req() request: FastifyRequest,
+  ) {
+    const content = request.body;
+    if (!Buffer.isBuffer(content)) {
+      throw new BadRequestException(
+        'Send the sales file as the request body with Content-Type: text/csv.',
+      );
+    }
+    return this.files.importFile(channelInstanceId, 'orders', {
+      filename: cleanFilename(filename),
+      content,
+    });
   }
 
   @Get('status')

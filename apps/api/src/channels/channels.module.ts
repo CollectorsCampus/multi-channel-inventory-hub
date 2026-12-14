@@ -15,6 +15,8 @@ import { ChannelFilesService } from './channel-files.service';
   imports: [ConnectorsModule, InventoryModule, SyncModule],
   controllers: [ChannelsController],
   providers: [ChannelsService, ChannelFilesService],
-  exports: [ChannelsService],
+  // ChannelFilesService for the extension's sales route, which lives with the
+  // export route in MatchingModule.
+  exports: [ChannelsService, ChannelFilesService],
 })
 export class ChannelsModule {}

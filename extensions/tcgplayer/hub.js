@@ -19,6 +19,8 @@ export async function settings() {
     'channelId',
     'channelName',
     'autoSend',
+    'accessClientId',
+    'accessClientSecret',
   ]);
   return {
     hubUrl: stored.hubUrl ?? '',
@@ -27,6 +29,9 @@ export async function settings() {
     channelName: stored.channelName ?? '',
     // On unless turned off: sending on download is the point of installing this.
     autoSend: stored.autoSend !== false,
+    // A Cloudflare Access service token, for a hub behind Access. Both or neither.
+    accessClientId: stored.accessClientId ?? '',
+    accessClientSecret: stored.accessClientSecret ?? '',
   };
 }
 
@@ -48,11 +53,33 @@ async function hubFetch(s, path, init = {}) {
   try {
     response = await fetch(`${s.hubUrl}/api${path}`, {
       ...init,
-      headers: { ...(init.headers ?? {}), Authorization: `Bearer ${s.apiKey}` },
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: `Bearer ${s.apiKey}`,
+        // Access checks these before the request reaches the hub; the hub then
+        // checks the API key. Two locks, each with its own key.
+        ...(s.accessClientId && s.accessClientSecret
+          ? {
+              'CF-Access-Client-Id': s.accessClientId,
+              'CF-Access-Client-Secret': s.accessClientSecret,
+            }
+          : {}),
+      },
+      // Access answers an unauthenticated request with a redirect to its login
+      // page. Followed, that fails as an unexplained network error; stopped
+      // here, it can be named.
+      redirect: 'manual',
       credentials: 'omit',
     });
   } catch {
     throw new Error(`Could not reach the hub at ${s.hubUrl}.`);
+  }
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+    throw new Error(
+      s.accessClientId
+        ? 'Cloudflare Access refused the service token. Check its client ID and secret in the options, and that the hub’s Access application has a Service Auth policy for it.'
+        : 'The hub sent the request to a login page — it is probably behind Cloudflare Access. Add a service token in the options.',
+    );
   }
   const text = await response.text();
   let body = null;

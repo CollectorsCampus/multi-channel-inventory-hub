@@ -19,6 +19,25 @@ Works in Chrome and Edge (Manifest V3, version 116 or later).
    key, click **Connect**, allow the extension to reach your hub, pick the TCGPlayer channel,
    and **Save**.
 
+### Behind Cloudflare Access
+
+If the hub's address is behind Cloudflare Access, the extension's requests are stopped at
+Cloudflare before they reach the hub. Give it a **service token**:
+
+1. In Cloudflare Zero Trust: **Access → Service Auth → Create Service Token**. Copy the client
+   ID and secret (the secret is shown once).
+2. In the hub's Access application, add a policy with the action **Service Auth** that
+   includes that token.
+3. In the extension's options, open **Behind Cloudflare Access?**, paste both, and
+   **Connect**.
+
+Requests then pass two checks: Access checks the token, the hub checks its API key. If the
+token is missing or wrong, the popup says Access refused it rather than a vague network error.
+
+Separately from the extension: Shopify's order webhook (`/api/webhooks/*`) cannot log in
+either, so the Access application needs a **Bypass** policy for that path, or sales stop
+reaching the hub. The hub verifies Shopify's signature on every delivery itself.
+
 ## Use
 
 - In TCGPlayer's seller portal: **Pricing → Export From Live**. When the download finishes,
@@ -39,8 +58,9 @@ step instead of four.
 
 ## Privacy and TCGPlayer's terms
 
-- The API key and hub address live in this browser's extension storage and are sent nowhere
-  but your hub. The key can be revoked in the hub at any time.
+- The API key, the hub address and any Access service token live in this browser's extension
+  storage and are sent nowhere but your hub. The key can be revoked in the hub, and the token
+  in Cloudflare, at any time.
 - Only files named like a pricing export are touched, and the first line must carry TCGPlayer's
   pricing header before anything is sent. The hub parses it again and refuses anything else.
   Pull sheets, shipping exports and packing slips are never read.

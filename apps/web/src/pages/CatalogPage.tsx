@@ -85,6 +85,17 @@ export function CatalogPage() {
         </div>
       </header>
 
+      {/* First, because filling the catalogue is what this page is usually opened
+          for. Server enforces admin-only; the panel explains rather than hides (§8). */}
+      {user?.role === 'admin' ? (
+        <IngestPanel />
+      ) : (
+        <div className="panel">
+          <h2>Ingest</h2>
+          <p className="muted">Running an ingest needs the admin role.</p>
+        </div>
+      )}
+
       <div className="panel">
         <h2>Search what is held</h2>
         <div className="filters">
@@ -146,7 +157,7 @@ export function CatalogPage() {
         {localSets.isError && <p className="error">{(localSets.error as Error).message}</p>}
         {localSets.data && localSets.data.length === 0 && (
           <p className="muted">
-            The local catalog is empty. Run an ingest below to fill it from a source.
+            The local catalog is empty. Run an ingest above to fill it from a source.
           </p>
         )}
         {localSets.data && localSets.data.length > 0 && (
@@ -206,16 +217,6 @@ export function CatalogPage() {
         <GameMergePanel
           games={byGame.map(([game]) => game).filter((game) => game !== '(no game)')}
         />
-      )}
-
-      {/* Server enforces admin-only; the panel explains rather than hides (§8). */}
-      {user?.role === 'admin' ? (
-        <IngestPanel />
-      ) : (
-        <div className="panel">
-          <h2>Ingest</h2>
-          <p className="muted">Running an ingest needs the admin role.</p>
-        </div>
       )}
 
       {user?.role === 'admin' && <ImportPanel />}

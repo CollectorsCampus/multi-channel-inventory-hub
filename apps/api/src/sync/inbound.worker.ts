@@ -2,6 +2,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
@@ -18,6 +19,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { SyncEventService } from './sync-event.service';
 import { AlertsService } from './alerts.service';
+// A value import, not `import type`: Nest reads it at runtime to inject (rule 7).
+import { EmailService } from './email.service';
+import { ITEM_LABEL_SELECT, labelFromRow } from './item-label';
 
 /**
  * Distinguishes this worker's `reconcile_drift` flag from the reconcile
@@ -49,6 +53,7 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly syncEvents: SyncEventService,
     private readonly alerts: AlertsService,
+    @Optional() private readonly email?: EmailService,
   ) {}
 
   onModuleInit(): void {
@@ -256,11 +261,20 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
       // already done: InventoryService queues those pushes itself, for sales
       // and operator edits alike. Duplicating it here would double-queue and
       // put the rule in two places.
-      await this.raiseConflictAlerts(channelInstanceId, allocation.id, outcome.conflicts);
+      await this.raiseConflictAlerts(
+        channelInstanceId,
+        allocation.id,
+        allocation.inventoryItemId,
+        event,
+        outcome.conflicts,
+      );
 
       await this.syncEvents.finish(syncEventId, outcome.conflicts.length > 0 ? 'conflict' : 'ok', {
         durationMs: Date.now() - started,
         payload: {
+          // Kept beside the outcome: the daily sales summary reads what sold
+          // from here, and the outcome alone does not say.
+          sale: event,
           quantityOnHand: outcome.ledger.quantityOnHand,
           changes: outcome.changes,
           conflicts: outcome.conflicts,
@@ -284,8 +298,25 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
   private async raiseConflictAlerts(
     channelInstanceId: string,
     allocationId: string,
+    inventoryItemId: string,
+    sale: SaleEvent,
     conflicts: Array<{ code: string; message: string; shortfall: number }>,
   ): Promise<void> {
+    if (conflicts.length === 0) return;
+
+    // Named, so an alert — and the email it may send — says what oversold
+    // without a trip to the item page. Read once for every conflict.
+    const item = await this.prisma.inventoryItem.findUnique({
+      where: { id: inventoryItemId },
+      select: ITEM_LABEL_SELECT,
+    });
+    const label = item ? labelFromRow(item) : 'an item';
+    const order = sale.orderReference ? ` (order ${sale.orderReference})` : '';
+    // A setting, not a constant: on a ledger still catching up with the
+    // shelves, every sale of an uncounted item is an oversell, and an email
+    // per sale is noise the operator learns to ignore.
+    const oversellSeverity = (await this.email?.current())?.oversellSeverity ?? 'warning';
+
     for (const conflict of conflicts) {
       const oversell = conflict.code.startsWith('oversell');
 
@@ -294,13 +325,17 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
       // so collapsing them would hide work rather than reduce noise.
       await this.alerts.raise({
         kind: oversell ? 'oversell' : 'invariant_violation',
-        severity: oversell ? 'critical' : 'warning',
+        severity: oversell ? oversellSeverity : 'warning',
         channelInstanceId,
+        inventoryItemId,
         title: oversell
-          ? `Oversold by ${conflict.shortfall}`
-          : 'Committed stock reduced to match reality',
-        detail: conflict.message,
-        context: { allocationId, ...conflict },
+          ? `Oversold by ${conflict.shortfall}: ${label}`
+          : `Committed stock reduced to match reality: ${label}`,
+        detail: oversell
+          ? `${sale.quantity} sold${order}, but the hub held ${sale.quantity - conflict.shortfall}. ` +
+            `${conflict.message}`
+          : conflict.message,
+        context: { allocationId, orderReference: sale.orderReference ?? null, ...conflict },
       });
     }
   }

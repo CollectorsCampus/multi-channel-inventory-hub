@@ -151,6 +151,14 @@ export interface EmailSettings {
   from: string;
   to: string;
   threshold: 'critical' | 'warning' | 'info';
+  /** The severity an oversell alert is raised at. */
+  oversellSeverity: 'critical' | 'warning' | 'info';
+  /** Email yesterday's sales once a day. */
+  summaryEnabled: boolean;
+  /** Hour (0–23, in `timeZone`) the summary is sent. */
+  summaryHour: number;
+  /** IANA time zone for the summary's day and hour. */
+  timeZone: string;
   /** Whether a password is stored — never the password. */
   passwordSet: boolean;
 }
@@ -184,6 +192,25 @@ export function useUpdateEmailSettings() {
 }
 
 /** Sends a real email with the *saved* settings — save first. */
+/** Yesterday's summary as it would be sent. Fetched on demand, never polled. */
+export function usePreviewSalesSummary() {
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<{ day: string; subject: string; text: string }>('/settings/email/summary/preview'),
+  });
+}
+
+/** Send yesterday's sales summary now, with the saved settings. */
+export function useSendSalesSummary() {
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<{ ok: boolean; detail: string }>('/settings/email/summary/send', {
+        method: 'POST',
+        body: '{}',
+      }),
+  });
+}
+
 export function useTestEmail() {
   return useMutation({
     mutationFn: () =>

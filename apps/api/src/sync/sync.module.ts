@@ -9,6 +9,7 @@ import { ReconcileService } from './reconcile.service';
 import { ReconcileWorker } from './reconcile.worker';
 import { SelloutService } from './sellout.service';
 import { SelloutWorker } from './sellout.worker';
+import { SalesSummaryWorker } from './sales-summary.worker';
 import { SyncActivityService } from './sync-activity.service';
 import { SyncActivityController } from './sync-activity.controller';
 
@@ -31,6 +32,7 @@ import { SyncActivityController } from './sync-activity.controller';
     ReconcileWorker,
     SelloutService,
     SelloutWorker,
+    SalesSummaryWorker,
   ],
   // `AlertsModule` rather than `AlertsService`: Nest will not re-export a
   // provider it does not itself provide, and says so at boot. Exporting the

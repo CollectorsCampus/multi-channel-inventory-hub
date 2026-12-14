@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequireRole } from '../auth/decorators';
 import { SyslogService } from '../sync/syslog.service';
 import { EmailService } from '../sync/email.service';
+import { SalesSummaryService } from '../sync/sales-summary.service';
 import { SettingsService } from './settings.service';
 import {
   UpdateEmailSettingsDto,
@@ -26,6 +27,7 @@ export class SettingsController {
     private readonly settings: SettingsService,
     private readonly syslog: SyslogService,
     private readonly email: EmailService,
+    private readonly summary: SalesSummaryService,
   ) {}
 
   @Get('email')
@@ -56,6 +58,25 @@ export class SettingsController {
   })
   testEmail() {
     return this.email.test();
+  }
+
+  @Get('email/summary/preview')
+  @RequireRole('admin')
+  @ApiOperation({ summary: 'Yesterday’s sales summary as it would be sent, without sending it.' })
+  previewSummary() {
+    return this.summary.preview();
+  }
+
+  @Post('email/summary/send')
+  @RequireRole('admin')
+  @ApiOperation({
+    summary: 'Send yesterday’s sales summary now, whatever the schedule says.',
+    description:
+      'Uses the saved email settings and time zone. Does not mark the day as sent, so the ' +
+      'scheduled one still goes out.',
+  })
+  sendSummary() {
+    return this.summary.sendNow();
   }
 
   @Get('syslog')

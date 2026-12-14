@@ -18,6 +18,19 @@
     <label for="apiKey">API key</label>
     <input id="apiKey" type="password" placeholder="hub_…" autocomplete="off" />
 
+    <details id="access">
+      <summary>Behind Cloudflare Access?</summary>
+      <p class="muted">
+        Only if the hub's address sits behind Cloudflare Access. Create a service token in Zero
+        Trust → Access → Service Auth, add a policy with the action <strong>Service Auth</strong>
+        for that token to the hub's Access application, and paste both halves here.
+      </p>
+      <label for="accessClientId">Access client ID</label>
+      <input id="accessClientId" type="text" placeholder="….access" autocomplete="off" />
+      <label for="accessClientSecret">Access client secret</label>
+      <input id="accessClientSecret" type="password" autocomplete="off" />
+    </details>
+
     <button id="connect" type="button">Connect</button>
     <p id="status"></p>
 

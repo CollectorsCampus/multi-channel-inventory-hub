@@ -1396,3 +1396,14 @@ code {
   user-select: all;
   word-break: break-all;
 }
+
+/* The daily summary as it would arrive: plain text, so shown as plain text. */
+.summary-preview pre {
+  white-space: pre-wrap;
+  font-size: 0.82rem;
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}

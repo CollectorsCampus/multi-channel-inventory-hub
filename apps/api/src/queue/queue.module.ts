@@ -7,6 +7,7 @@ import { InboundQueue } from './inbound-queue.service';
 import { ReconcileQueue } from './reconcile-queue.service';
 import { RepriceQueue } from './reprice-queue.service';
 import { SelloutQueue } from './sellout-queue.service';
+import { SalesSummaryQueue } from './sales-summary-queue.service';
 
 const redisProvider: Provider = {
   provide: REDIS_CONNECTION,
@@ -32,6 +33,7 @@ const redisProvider: Provider = {
     ReconcileQueue,
     RepriceQueue,
     SelloutQueue,
+    SalesSummaryQueue,
   ],
   exports: [
     REDIS_CONNECTION,
@@ -40,6 +42,7 @@ const redisProvider: Provider = {
     ReconcileQueue,
     RepriceQueue,
     SelloutQueue,
+    SalesSummaryQueue,
   ],
 })
 export class QueueModule {}

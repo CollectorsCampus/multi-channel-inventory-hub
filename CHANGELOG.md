@@ -25,6 +25,20 @@ Catch the sales TCGPlayer saw and the hub did not, sooner.
 - **"Probably sold" comes first.** Where TCGPlayer holds fewer than the hub — a kiosk or
   online sale the hub never heard about — the row is tagged and listed first, those also on
   the storefront at the top, with **Select these N** to fix them together.
+- **A daily sales summary email** (Settings → Email alerts): what sold the day before on each
+  channel, units per item, with oversells and sales for unlinked listings called out — to
+  check against TCGPlayer's and Shopify's own order lists. Sent at the hour you choose in
+  your time zone, even on a day with no sales, with a preview and a send-now button.
+- **The extension works behind Cloudflare Access** with an optional service token, and says
+  so plainly when Access turns it away.
+
+### Changed
+
+- **Oversell alerts are warnings by default, and say what oversold.** The severity is a
+  setting (Settings → Email alerts → Raise oversells as), so a ledger still catching up with
+  the shelves no longer emails a critical alert for every sale of an uncounted item. Each
+  alert now names the item and the order, and links to the item's page.
+- **Ingest is first on the Catalog page**, above search and the sets held.
 
 ### Fixed
 

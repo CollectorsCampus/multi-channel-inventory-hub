@@ -5,6 +5,9 @@ const $ = (id) => document.getElementById(id);
 $('hubUrl').value = s.hubUrl;
 $('apiKey').value = s.apiKey;
 $('autoSend').checked = s.autoSend;
+$('accessClientId').value = s.accessClientId;
+$('accessClientSecret').value = s.accessClientSecret;
+if (s.accessClientId) $('access').open = true;
 
 let draft = null;
 
@@ -25,7 +28,12 @@ async function connect({ interactive }) {
       throw new Error('The extension needs permission to reach your hub. Click Connect.');
 
     const apiKey = $('apiKey').value.trim();
-    const channels = await targets({ hubUrl, apiKey });
+    const accessClientId = $('accessClientId').value.trim();
+    const accessClientSecret = $('accessClientSecret').value.trim();
+    if (Boolean(accessClientId) !== Boolean(accessClientSecret)) {
+      throw new Error('A Cloudflare Access service token needs both its client ID and its secret.');
+    }
+    const channels = await targets({ hubUrl, apiKey, accessClientId, accessClientSecret });
     if (channels.length === 0)
       throw new Error('The hub has no enabled channel that takes a TCGPlayer export.');
 
@@ -40,7 +48,7 @@ async function connect({ interactive }) {
       }),
     );
     select.disabled = false;
-    draft = { hubUrl, apiKey, channels };
+    draft = { hubUrl, apiKey, accessClientId, accessClientSecret, channels };
     $('save').disabled = false;
     $('status').className = 'ok';
     $('status').textContent = 'Connected. Pick the channel and save.';
@@ -57,6 +65,8 @@ $('save').onclick = async () => {
   await chrome.storage.local.set({
     hubUrl: draft.hubUrl,
     apiKey: draft.apiKey,
+    accessClientId: draft.accessClientId,
+    accessClientSecret: draft.accessClientSecret,
     channelId: channel.id,
     channelName: channel.displayName,
     autoSend: $('autoSend').checked,

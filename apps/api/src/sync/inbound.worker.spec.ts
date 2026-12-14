@@ -9,6 +9,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { InboundWorker } from './inbound.worker';
 import { SyncEventService } from './sync-event.service';
 import { AlertsService } from './alerts.service';
+import type { EmailService } from './email.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -59,7 +60,10 @@ function fakeConnector(): Connector {
   };
 }
 
-function makeWorker(connector: Connector): InboundWorker {
+function makeWorker(
+  connector: Connector,
+  oversellSeverity?: 'critical' | 'warning' | 'info',
+): InboundWorker {
   const channels = {
     resolve: async () => ({
       connector,
@@ -82,6 +86,9 @@ function makeWorker(connector: Connector): InboundWorker {
     prisma as unknown as PrismaService,
     new SyncEventService(prisma as unknown as PrismaService),
     new AlertsService(prisma as unknown as PrismaService),
+    oversellSeverity
+      ? ({ current: async () => ({ oversellSeverity }) } as unknown as EmailService)
+      : undefined,
   );
 }
 
@@ -270,19 +277,39 @@ describeInbound('inbound worker', () => {
    * §6 step 4: clamp to zero, flag a conflict, alert a human. Never attempt an
    * automated cancellation.
    */
-  it('clamps an oversell and raises a critical alert', async () => {
+  it('clamps an oversell and raises an alert naming the item, a warning by default', async () => {
     const { channel, item } = await seed(2);
-    const eventId = await deliver(channel.id, { sales: [{ listing: LISTING, qty: 5 }] });
+    const eventId = await deliver(channel.id, {
+      sales: [{ listing: LISTING, qty: 5, ref: '#2601' }],
+    });
 
     await runJob(makeWorker(fakeConnector()), eventId);
 
     expect((await inventory.getLedger(item.id)).quantityOnHand).toBe(0);
 
-    const alerts = await prisma.alert.findMany();
-    expect(alerts.some((a) => a.kind === 'oversell' && a.severity === 'critical')).toBe(true);
+    const alert = await prisma.alert.findFirstOrThrow({ where: { kind: 'oversell' } });
+    expect(alert).toMatchObject({
+      severity: 'warning',
+      inventoryItemId: item.id,
+      title: 'Oversold by 3: Card · NM',
+    });
+    expect(alert.detail).toContain('5 sold (order #2601), but the hub held 2.');
 
     const events = await prisma.syncEvent.findMany({ where: { direction: 'inbound' } });
     expect(events[0]).toMatchObject({ outcome: 'conflict' });
+    // The sale itself is kept beside the outcome, for the daily summary.
+    expect(JSON.parse(events[0]!.payload!).sale).toMatchObject({ quantity: 5 });
+  });
+
+  it('raises an oversell at the severity the settings choose', async () => {
+    const { channel } = await seed(0);
+    const eventId = await deliver(channel.id, { sales: [{ listing: LISTING, qty: 1 }] });
+
+    await runJob(makeWorker(fakeConnector(), 'info'), eventId);
+
+    expect(await prisma.alert.findFirstOrThrow({ where: { kind: 'oversell' } })).toMatchObject({
+      severity: 'info',
+    });
   });
 
   it('applies every line of a multi-line order', async () => {

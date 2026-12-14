@@ -77,8 +77,30 @@ describe('compareListings', () => {
       // Named so the operator knows a count set here reaches that storefront.
       item: { inventoryItemId: 'inv-1', onHand: 7, alsoOn: ['Collector Store (shopify)'] },
       quantityDiffers: true,
+      // TCGPlayer holds 4 against the hub's 7: sold there, not recorded here.
+      likelySold: true,
     });
-    expect(result.summary).toMatchObject({ linked: 1, differing: 1 });
+    expect(result.summary).toMatchObject({ linked: 1, differing: 1, likelySold: 1 });
+  });
+
+  /** More on TCGPlayer than in the hub is stock never counted here, not a sale. */
+  it('does not read a higher platform count as a sale', () => {
+    const result = run({
+      linked: [
+        {
+          externalListingId: '9000001',
+          inventoryItemId: 'inv-1',
+          name: 'Phantasmal Flames Booster Bundle',
+          setName: null,
+          condition: 'SEALED',
+          onHand: 1,
+          alsoOn: [],
+        },
+      ],
+    });
+
+    expect(result.rows[0]).toMatchObject({ quantityDiffers: true, likelySold: false });
+    expect(result.summary).toMatchObject({ differing: 1, likelySold: 0 });
   });
 
   /**

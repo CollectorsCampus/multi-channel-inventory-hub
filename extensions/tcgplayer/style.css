@@ -1,0 +1,59 @@
+:root {
+  color-scheme: light dark;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+  padding: 14px 16px;
+  min-width: 300px;
+  max-width: 640px;
+}
+h1 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+p {
+  margin: 0 0 10px;
+}
+.muted {
+  opacity: 0.7;
+}
+.ok {
+  color: #0f8a5f;
+}
+.error {
+  color: #c2622a;
+}
+label {
+  display: block;
+  margin: 10px 0 4px;
+  font-weight: 600;
+}
+input[type='text'],
+input[type='password'],
+input[type='url'],
+select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+}
+button {
+  padding: 6px 12px;
+  margin: 8px 8px 0 0;
+  cursor: pointer;
+}
+.drop {
+  border: 2px dashed #4f8cff;
+  border-radius: 8px;
+  padding: 28px;
+  text-align: center;
+  margin: 12px 0;
+}
+.drop.over {
+  background: rgba(79, 140, 255, 0.12);
+}
+code {
+  font-size: 12px;
+}

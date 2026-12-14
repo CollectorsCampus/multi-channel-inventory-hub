@@ -94,5 +94,22 @@ export default tseslint.config(
     },
   },
 
+  {
+    // The browser extension: plain ES modules loaded straight by the browser,
+    // no bundler and no TypeScript, so its globals are declared by hand.
+    files: ['extensions/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        chrome: 'readonly',
+        document: 'readonly',
+        window: 'readonly',
+        fetch: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+      },
+    },
+  },
+
   prettier,
 );

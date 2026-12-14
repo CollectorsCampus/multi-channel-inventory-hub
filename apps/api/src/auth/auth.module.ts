@@ -4,6 +4,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
 import { ApiKeyService } from './api-key.service';
+import { ApiKeysController } from './api-keys.controller';
 import { PasswordService } from './password.service';
 import { SessionService } from './session.service';
 import { LocalAuthProvider } from './local-auth.provider';
@@ -30,7 +31,7 @@ import { AUTH_PROVIDER } from './auth-provider.interface';
  */
 @Module({
   imports: [AuthSettingsModule],
-  controllers: [AuthController, OidcController],
+  controllers: [AuthController, OidcController, ApiKeysController],
   providers: [
     AuthService,
     SessionService,

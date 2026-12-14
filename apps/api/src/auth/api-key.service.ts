@@ -57,10 +57,15 @@ export class ApiKeyService {
 
   /** Resolve a presented key to a principal, or null if unusable. */
   async resolve(presented: string): Promise<AuthenticatedPrincipal | null> {
-    const parts = presented.split('_');
-    if (parts.length !== 3 || parts[0] !== KEY_NAMESPACE) return null;
+    // Split on the first two underscores only. The secret is base64url, whose
+    // alphabet includes `_`, so splitting on every one refused about half of
+    // all keys ever minted. The namespace and the hex prefix never contain one.
+    const first = presented.indexOf('_');
+    const second = first < 0 ? -1 : presented.indexOf('_', first + 1);
+    if (second < 0 || presented.slice(0, first) !== KEY_NAMESPACE) return null;
 
-    const [, prefix, secret] = parts;
+    const prefix = presented.slice(first + 1, second);
+    const secret = presented.slice(second + 1);
     if (!prefix || !secret) return null;
 
     const key = await this.prisma.apiKey.findUnique({
@@ -86,6 +91,46 @@ export class ApiKeyService {
       username: key.user?.username ?? `apikey:${key.name}`,
       role,
     };
+  }
+
+  /** A user's own keys, newest first. Never the secret — it was never stored. */
+  async listFor(userId: string): Promise<
+    Array<{
+      id: string;
+      name: string;
+      prefix: string;
+      role: string;
+      createdAt: Date;
+      lastUsedAt: Date | null;
+      expiresAt: Date | null;
+      revokedAt: Date | null;
+    }>
+  > {
+    return this.prisma.apiKey.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        prefix: true,
+        role: true,
+        createdAt: true,
+        lastUsedAt: true,
+        expiresAt: true,
+        revokedAt: true,
+      },
+    });
+  }
+
+  /** Revoke one of the user's own keys. False when there is no such key of theirs. */
+  async revokeOwn(id: string, userId: string): Promise<boolean> {
+    const result = await this.prisma.apiKey.updateMany({
+      where: { id, userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (result.count > 0) return true;
+    // Already revoked counts as done; someone else's key does not.
+    return (await this.prisma.apiKey.count({ where: { id, userId } })) > 0;
   }
 
   async revoke(id: string): Promise<void> {

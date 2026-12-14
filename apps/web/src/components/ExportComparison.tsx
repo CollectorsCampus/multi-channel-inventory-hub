@@ -2,9 +2,12 @@ import { useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { formatPrice, useSetLedgerQuantity } from '../api/inventory';
 import { CrossChannelLinks } from './CrossChannelLinks';
+import { timeAgo } from '../timeAgo';
 import {
   useCompareExport,
+  useCompareLatest,
   useConfirmMatches,
+  useExportStatus,
   useLinkItem,
   type CompareCandidate,
   type CompareRow,
@@ -25,7 +28,26 @@ export function ExportComparison({ channelId }: { channelId: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [scope, setScope] = useState<CompareScope>('non-singles');
   const compare = useCompareExport(channelId);
+  const compareLatest = useCompareLatest(channelId);
+  const status = useExportStatus(channelId);
   const [report, setReport] = useState<ComparisonReport | null>(null);
+  const comparing = compare.isPending || compareLatest.isPending;
+  const failed = compare.isError
+    ? compare.error
+    : compareLatest.isError
+      ? compareLatest.error
+      : null;
+
+  const show = (data: ComparisonReport) => {
+    setReport(data);
+    setLinkedNow({});
+    setAdopted({});
+  };
+
+  const latest = status.data?.latest ?? null;
+  const lastCompared = status.data?.lastCompared ?? null;
+  // A file received after the last comparison — usually one the extension sent.
+  const fresh = latest && latest.comparedAt === null ? latest : null;
   // Links made since the report was read, so the table updates without a
   // re-upload. Keyed on the listing id.
   const [linkedNow, setLinkedNow] = useState<Record<string, string>>({});
@@ -38,6 +60,35 @@ export function ExportComparison({ channelId }: { channelId: string }) {
         the hub already drives, where the quantities disagree, and which could be linked to items
         the hub knows by the exact same name. <strong>Nothing changes until you click Link.</strong>
       </p>
+
+      <p className="field-hint">
+        {lastCompared?.comparedAt ? (
+          <span title={new Date(lastCompared.comparedAt).toLocaleString()}>
+            Last compared <strong>{timeAgo(lastCompared.comparedAt)}</strong> (
+            <code>{lastCompared.filename}</code>
+            {lastCompared.source === 'extension' ? ', sent by the browser extension' : ''}).
+          </span>
+        ) : (
+          <span>Never compared.</span>
+        )}{' '}
+        In-store sales only reach the hub through a comparison, so until then any item also on
+        another channel is still offered there at its old count.
+      </p>
+
+      {fresh && (
+        <p className="notice">
+          A new export arrived <strong>{timeAgo(fresh.receivedAt)}</strong> (
+          <code>{fresh.filename}</code>, {fresh.rows} listings
+          {fresh.source === 'extension' ? ', from the browser extension' : ''}).{' '}
+          <button
+            type="button"
+            disabled={comparing}
+            onClick={() => compareLatest.mutate({ scope }, { onSuccess: show })}
+          >
+            {compareLatest.isPending ? 'Comparing…' : 'Compare it'}
+          </button>
+        </p>
+      )}
 
       <div className="inline-form">
         <label className="inline-check">
@@ -62,10 +113,21 @@ export function ExportComparison({ channelId }: { channelId: string }) {
           type="button"
           className="ghost"
           onClick={() => input.current?.click()}
-          disabled={compare.isPending}
+          disabled={comparing}
         >
-          {compare.isPending ? 'Comparing…' : 'Compare export'}
+          {compare.isPending ? 'Comparing…' : 'Upload & compare'}
         </button>
+        {latest && !fresh && (
+          <button
+            type="button"
+            className="ghost"
+            disabled={comparing}
+            onClick={() => compareLatest.mutate({ scope }, { onSuccess: show })}
+            title={`${latest.filename}, received ${timeAgo(latest.receivedAt)}`}
+          >
+            {compareLatest.isPending ? 'Comparing…' : 'Compare last export again'}
+          </button>
+        )}
         <input
           ref={input}
           type="file"
@@ -75,21 +137,12 @@ export function ExportComparison({ channelId }: { channelId: string }) {
             const file = event.target.files?.[0];
             event.target.value = '';
             if (!file) return;
-            compare.mutate(
-              { file, scope },
-              {
-                onSuccess: (data) => {
-                  setReport(data);
-                  setLinkedNow({});
-                  setAdopted({});
-                },
-              },
-            );
+            compare.mutate({ file, scope }, { onSuccess: show });
           }}
         />
       </div>
 
-      {compare.isError && <p className="error">{(compare.error as Error).message}</p>}
+      {failed && <p className="error">{(failed as Error).message}</p>}
 
       {report && (
         <ComparisonResult
@@ -310,7 +363,14 @@ function CountPicker({
   const [failures, setFailures] = useState<string[]>([]);
 
   const onHandOf = (row: CompareRow) => adopted[row.item!.inventoryItemId] ?? row.item!.onHand;
-  const pending = rows.filter((row) => onHandOf(row) !== row.platformQuantity);
+  // A probable sale on another channel's stock first: that listing is still
+  // offering what has gone. Then other probable sales, then the rest. Stable
+  // within each, so the order the file gave is kept.
+  const rank = (row: CompareRow) => (row.likelySold ? (row.item!.alsoOn.length > 0 ? 0 : 1) : 2);
+  const ordered = [...rows].sort((a, b) => rank(a) - rank(b));
+  const pending = ordered.filter((row) => onHandOf(row) !== row.platformQuantity);
+  const sold = pending.filter((row) => row.likelySold);
+  const soldElsewhere = sold.filter((row) => row.item!.alsoOn.length > 0);
   const queue = pending.filter((row) => selected.has(row.externalListingId));
   const reachesOthers = queue.filter((row) => row.item!.alsoOn.length > 0).length;
   const running = progress !== null;
@@ -367,6 +427,37 @@ function CountPicker({
         channel has that channel updated to match — usually the point, but check the figure first.
       </p>
 
+      {sold.length > 0 && (
+        <p className="notice">
+          <strong>
+            {sold.length} look{sold.length === 1 ? 's' : ''} sold on TCGPlayer
+          </strong>{' '}
+          — in store or online — without the hub hearing about it, because TCGPlayer holds fewer
+          than the hub does.
+          {soldElsewhere.length > 0 && (
+            <>
+              {' '}
+              <strong>
+                {soldElsewhere.length} of them {soldElsewhere.length === 1 ? 'is' : 'are'} still
+                offered on another channel at the old count
+              </strong>
+              , and are listed first.
+            </>
+          )}{' '}
+          <button
+            type="button"
+            className="ghost"
+            disabled={running}
+            onClick={() => {
+              setSelected(new Set(sold.map((r) => r.externalListingId)));
+              setArmed(false);
+            }}
+          >
+            Select these {sold.length}
+          </button>
+        </p>
+      )}
+
       {failures.length > 0 && (
         <ul className="error">
           {failures.map((failure) => (
@@ -404,7 +495,7 @@ function CountPicker({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {ordered.map((row) => {
             const item = row.item!;
             const onHand = onHandOf(row);
             const agreed = onHand === row.platformQuantity;
@@ -428,6 +519,11 @@ function CountPicker({
                   <span className="cell-sub">
                     TCGPlayer: {row.title} · <code>{row.externalListingId}</code>
                   </span>
+                  {row.likelySold && !agreed && (
+                    <span className="cell-sub">
+                      <span className="chip severity-warning">Probably sold</span>
+                    </span>
+                  )}
                   {item.alsoOn.length > 0 && (
                     <span className="cell-sub severity-warning">
                       Also on {item.alsoOn.join(', ')} — that listing changes too.

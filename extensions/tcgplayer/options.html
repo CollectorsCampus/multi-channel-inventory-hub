@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Inventory Hub — options</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>Connect to your Inventory Hub</h1>
+    <p class="muted">
+      Create an API key in the hub under <strong>Settings → API keys</strong>, then paste it here.
+      The key is kept in this browser only and is sent to nothing but your hub.
+    </p>
+
+    <label for="hubUrl">Hub address</label>
+    <input id="hubUrl" type="url" placeholder="https://hub.example.com" />
+
+    <label for="apiKey">API key</label>
+    <input id="apiKey" type="password" placeholder="hub_…" autocomplete="off" />
+
+    <button id="connect" type="button">Connect</button>
+    <p id="status"></p>
+
+    <label for="channel">Send exports to</label>
+    <select id="channel" disabled></select>
+
+    <label
+      ><input id="autoSend" type="checkbox" /> Send automatically when I download a pricing
+      export</label
+    >
+
+    <button id="save" type="button" disabled>Save</button>
+    <p id="saved"></p>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

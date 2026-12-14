@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Inventory Hub — TCGPlayer export",
+  "description": "Sends TCGPlayer's pricing export (MyPricing) to your Multi-Channel Inventory Hub when you download it.",
+  "version": "0.16.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["downloads", "storage"],
+  "host_permissions": ["https://*.tcgplayer.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Inventory Hub", "default_popup": "popup.html" },
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}

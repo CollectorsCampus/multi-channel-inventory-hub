@@ -1377,3 +1377,22 @@ code {
 .modal h2 {
   margin-top: 0;
 }
+
+/* Something the operator should act on soon, without it being an error: a new
+   export waiting to be compared, or sales the hub has not heard about yet. */
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 4px;
+}
+
+.notice button {
+  margin-left: 0.25rem;
+}
+
+/* A one-time secret: selectable as a whole, and wrapping rather than overflowing. */
+.secret-reveal {
+  user-select: all;
+  word-break: break-all;
+}

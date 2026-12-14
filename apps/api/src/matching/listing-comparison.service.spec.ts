@@ -25,11 +25,27 @@ import type { PrismaService } from '../prisma/prisma.service';
 const url = process.env.TEST_DATABASE_URL;
 const describeDb = url ? describe : describe.skip;
 
-const HEADER =
-  'TCGplayer Id,Product Line,Set Name,Product Name,Title,Number,Rarity,Condition,' +
-  'TCG Market Price,TCG Direct Low,TCG Low Price With Shipping,TCG Low Price,' +
-  'Total Quantity,Add to Quantity,TCG Marketplace Price,My Store Reserve Quantity,' +
-  'My Store Price,Photo URL';
+// A real Pro account's header, including the My Store columns.
+const HEADER = [
+  'TCGplayer Id',
+  'Product Line',
+  'Set Name',
+  'Product Name',
+  'Title',
+  'Number',
+  'Rarity',
+  'Condition',
+  'TCG Market Price',
+  'TCG Direct Low',
+  'TCG Low Price With Shipping',
+  'TCG Low Price',
+  'Total Quantity',
+  'Add to Quantity',
+  'TCG Marketplace Price',
+  'My Store Reserve Quantity',
+  'My Store Price',
+  'Photo URL',
+].join(',');
 
 const row = (cells: {
   id: string;

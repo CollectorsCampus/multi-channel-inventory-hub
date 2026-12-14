@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Inventory Hub — TCGPlayer export",
   "description": "Sends TCGPlayer's pricing export and pull sheets to your Multi-Channel Inventory Hub when you download them.",
-  "version": "0.17.0",
+  "version": "0.16.1",
   "minimum_chrome_version": "116",
   "permissions": ["downloads", "storage"],
   "host_permissions": ["https://*.tcgplayer.com/*"],

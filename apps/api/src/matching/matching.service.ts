@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { hasCapability, type CatalogCandidate } from '@hub/connector-sdk';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChannelContextFactory } from '../connectors/channel-context.service';
@@ -323,14 +323,6 @@ export class MatchingService {
       throw new BadRequestException('A link needs the channel listing id.');
     }
 
-    // Already pointing at this listing from another item: refuse rather than
-    // silently create a second allocation for one listing, which would have two
-    // inventory items pushing contradictory quantities to the same variant.
-    const conflicting = await this.prisma.channelAllocation.findFirst({
-      where: { channelInstanceId, externalListingId },
-      select: { id: true, inventoryItemId: true },
-    });
-
     // Re-fetched from the source, never taken from the request. `IntakeDto` spells
     // out why: trusting a client-supplied name or external id would let it write
     // arbitrary values into `CatalogExternalRef`, which is what every future
@@ -370,6 +362,78 @@ export class MatchingService {
       language: ensured.language,
     });
 
+    const outcome = await this.attach(channelInstanceId, {
+      externalListingId,
+      inventoryItemId,
+      name: candidate.name,
+      ...(link.price !== undefined ? { price: link.price } : {}),
+    });
+
+    return { outcome, skuCode };
+  }
+
+  /**
+   * Link a listing to an inventory item the hub already holds, by the item's id.
+   *
+   * The path for a listing whose description names an item the ledger already
+   * has — including one with no catalogue reference at all, a playmat or a deck
+   * box entered by name, which `confirm` cannot reach because it re-verifies
+   * through a catalogue source. Same guards, same allocation write; no SKU is
+   * created and no stock is credited.
+   */
+  async linkItem(
+    channelInstanceId: string,
+    request: { externalListingId: string; inventoryItemId: string; price?: number },
+    actorUserId?: string,
+  ): Promise<{ outcome: 'linked' | 'unchanged' }> {
+    const { displayName } = await this.channels.resolve(channelInstanceId);
+
+    const externalListingId = request.externalListingId.trim();
+    if (externalListingId === '') {
+      throw new BadRequestException('A link needs the channel listing id.');
+    }
+
+    const item = await this.prisma.inventoryItem.findUnique({
+      where: { id: request.inventoryItemId },
+      select: { id: true, sku: { select: { catalogItem: { select: { name: true } } } } },
+    });
+    if (!item) throw new NotFoundException(`Inventory item ${request.inventoryItemId} not found.`);
+
+    const outcome = await this.attach(channelInstanceId, {
+      externalListingId,
+      inventoryItemId: item.id,
+      name: item.sku.catalogItem.name,
+      ...(request.price !== undefined ? { price: request.price } : {}),
+    });
+
+    this.logger.log(
+      `Linked listing ${externalListingId} to item ${item.id} on "${displayName}" by ` +
+        `${actorUserId ?? 'unknown'} (${outcome}).`,
+    );
+
+    return { outcome };
+  }
+
+  /**
+   * Record that a listing on this channel is driven by an inventory item.
+   *
+   * The one place both guards live, so the two ways of linking cannot disagree
+   * about what is refused.
+   */
+  private async attach(
+    channelInstanceId: string,
+    link: { externalListingId: string; inventoryItemId: string; name: string; price?: number },
+  ): Promise<'linked' | 'unchanged'> {
+    const { externalListingId, inventoryItemId } = link;
+
+    // Already pointing at this listing from another item: refuse rather than
+    // silently create a second allocation for one listing, which would have two
+    // inventory items pushing contradictory quantities to the same variant.
+    const conflicting = await this.prisma.channelAllocation.findFirst({
+      where: { channelInstanceId, externalListingId },
+      select: { id: true, inventoryItemId: true },
+    });
+
     if (conflicting && conflicting.inventoryItemId !== inventoryItemId) {
       throw new BadRequestException(
         `Listing ${externalListingId} is already linked to a different inventory item. ` +
@@ -388,7 +452,7 @@ export class MatchingService {
       existing?.externalListingId === externalListingId &&
       (link.price === undefined || existing.price === link.price)
     ) {
-      return { outcome: 'unchanged', skuCode };
+      return 'unchanged';
     }
 
     // The mirror of the guard above, and the one that was missing.
@@ -408,7 +472,7 @@ export class MatchingService {
     // operator's call, and guessing it loses the other one.
     if (existing?.externalListingId != null && existing.externalListingId !== externalListingId) {
       throw new BadRequestException(
-        `"${candidate.name}" is already linked to listing ${existing.externalListingId} on this ` +
+        `"${link.name}" is already linked to listing ${existing.externalListingId} on this ` +
           `channel, so ${externalListingId} cannot also claim it — one item can drive one ` +
           `listing per channel. Detach that allocation first, or link this listing to a ` +
           `catalog product of its own.`,
@@ -425,7 +489,7 @@ export class MatchingService {
       ...(link.price !== undefined ? { price: link.price } : {}),
     });
 
-    return { outcome: 'linked', skuCode };
+    return 'linked';
   }
 
   /** Every listing id this channel already drives, so matching skips them. */

@@ -7,11 +7,12 @@ import type {
   ImportProblem,
   ImportResult,
   ImportedFile,
+  ListingDescription,
   LiveListingState,
   NormalizedEvent,
 } from '@hub/connector-sdk';
 import { findHeader, parseCsv, parseMoneyToCents, parseQuantity, toCsv } from './csv';
-import { formatCondition, parseCondition } from './condition';
+import { formatCondition, parseCondition, toPrinting } from './condition';
 import { MY_PRICING, PULL_SHEET, describeMismatch, matchFormat } from './formats';
 
 /**
@@ -311,6 +312,7 @@ export function createTcgPlayerConnector(): Connector {
       const problems: ImportProblem[] = [...unexpectedColumnProblems(match.unexpected)];
       const { columns } = match;
       const describeRow = rowLabeller(table.headers);
+      const describeListing = listingDescriber(table.headers, columns.condition);
 
       table.rows.forEach((row, index) => {
         const line = index + 2;
@@ -347,6 +349,7 @@ export function createTcgPlayerConnector(): Connector {
           // TCGPlayer keeps a priced-but-unstocked row listed, so presence in
           // this export is what "active" means. Quantity says nothing about it.
           active: true,
+          ...describeListing(row),
         });
       });
 
@@ -512,6 +515,48 @@ function rowLabeller(headers: string[]): (row: Record<string, string>, line: num
   return (row, line) => {
     const name = header ? row[header]?.trim() : undefined;
     return name ? `Row ${line} (${name})` : `Row ${line}`;
+  };
+}
+
+/**
+ * What a pricing row says the listing is: TCGPlayer's own name, set and product
+ * line, plus the `Condition` column in SKU vocabulary.
+ *
+ * Names are TCGPlayer's catalogue spellings verbatim — the same catalogue tcgcsv
+ * republishes, which is what lets the core propose a link by name at all. A
+ * condition that does not parse is left out rather than defaulted: the row is
+ * still described, and the problem is already reported by `reportCondition`.
+ */
+function listingDescriber(
+  headers: string[],
+  conditionColumn: string,
+): (row: Record<string, string>) => { description?: ListingDescription } {
+  const titleHeader = findHeader(headers, ['Product Name']);
+  const setHeader = findHeader(headers, ['Set Name']);
+  const lineHeader = findHeader(headers, ['Product Line']);
+
+  return (row) => {
+    const title = titleHeader ? (row[titleHeader] ?? '').trim() : '';
+    if (title === '') return {};
+
+    const setName = setHeader ? (row[setHeader] ?? '').trim() : '';
+    const productLine = lineHeader ? (row[lineHeader] ?? '').trim() : '';
+    const parsed = parseCondition(row[conditionColumn] ?? '');
+
+    return {
+      description: {
+        title,
+        ...(setName !== '' ? { setName } : {}),
+        ...(productLine !== '' ? { productLine } : {}),
+        ...(parsed.status === 'parsed'
+          ? {
+              condition: parsed.value.condition,
+              printing: toPrinting(parsed.value.edition, parsed.value.finish),
+              language: parsed.value.language,
+            }
+          : {}),
+      },
+    };
   };
 }
 

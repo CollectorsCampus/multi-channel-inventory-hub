@@ -1,9 +1,12 @@
-import { Body, Controller, Param, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Param, Post, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { FastifyRequest } from 'fastify';
 import { CurrentUser, RequireRole } from '../auth/decorators';
 import type { AuthenticatedPrincipal } from '../auth/auth-provider.interface';
 import { MatchingService } from './matching.service';
-import { ConfirmMatchesDto, ProposeMatchesDto } from './matching.dto';
+import { ListingComparisonService } from './listing-comparison.service';
+import { ConfirmMatchesDto, LinkItemDto, ProposeMatchesDto } from './matching.dto';
+import type { CompareScope } from './compare';
 
 /**
  * Linking a channel's existing listings to the ledger (§7).
@@ -17,7 +20,10 @@ import { ConfirmMatchesDto, ProposeMatchesDto } from './matching.dto';
 @ApiTags('matching')
 @Controller('channels/:id/match')
 export class MatchingController {
-  constructor(private readonly matching: MatchingService) {}
+  constructor(
+    private readonly matching: MatchingService,
+    private readonly comparison: ListingComparisonService,
+  ) {}
 
   @Post('propose')
   @RequireRole('editor')
@@ -54,5 +60,78 @@ export class MatchingController {
         : {}),
       actorUserId: user.userId,
     });
+  }
+
+  /**
+   * Compare the platform's own inventory export against the ledger.
+   *
+   * For a channel with no API to enumerate — TCGPlayer — this is how listings
+   * the hub does not drive yet are found. Reads only: the body is the raw
+   * export, sent as `text/csv` exactly as `/channels/:id/import` takes it.
+   */
+  @Post('compare')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Compare an uploaded inventory export with the ledger, and propose links.',
+    description:
+      'Nothing is written. Each row comes back linked (with both quantities), proposed (one ' +
+      'exact-name candidate), ambiguous (several) or unmatched; plus ledger items in stock that ' +
+      'the file does not list. scope=non-singles (the default) keeps sealed product and goods ' +
+      'with no condition.',
+  })
+  @ApiBody({ description: 'The raw export, as text/csv.', schema: { type: 'string' } })
+  compare(
+    @Param('id') channelInstanceId: string,
+    @Query('scope') scope: string | undefined,
+    @Query('filename') filename: string | undefined,
+    @Req() request: FastifyRequest,
+  ) {
+    const resolved: CompareScope =
+      scope === undefined || scope === '' ? 'non-singles' : (scope as CompareScope);
+    if (resolved !== 'non-singles' && resolved !== 'all') {
+      throw new BadRequestException('"scope" must be "non-singles" or "all".');
+    }
+
+    const content = request.body;
+    if (!Buffer.isBuffer(content)) {
+      throw new BadRequestException(
+        'Send the export as the request body with Content-Type: text/csv.',
+      );
+    }
+
+    return this.comparison.compare(
+      channelInstanceId,
+      {
+        filename:
+          (filename ?? 'export.csv').replace(/[^\w.\- ]+/g, '').slice(0, 120) || 'export.csv',
+        content,
+      },
+      resolved,
+    );
+  }
+
+  @Post('link-item')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Link a channel listing to an inventory item the hub already holds.',
+    description:
+      'For an item with no catalog reference to re-verify through confirm — a playmat entered ' +
+      'by name. Same refusals as confirm: a listing already driven by another item, or an item ' +
+      'already driving another listing on this channel. Credits no stock.',
+  })
+  linkItem(
+    @Param('id') channelInstanceId: string,
+    @Body() body: LinkItemDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.matching.linkItem(
+      channelInstanceId,
+      {
+        externalListingId: body.externalListingId,
+        inventoryItemId: body.inventoryItemId,
+        ...(body.price !== undefined ? { price: body.price } : {}),
+      },
+      user.userId,
+    );
   }
 }

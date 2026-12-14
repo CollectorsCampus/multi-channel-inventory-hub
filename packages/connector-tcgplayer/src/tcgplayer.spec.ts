@@ -312,6 +312,42 @@ describe('inventory.import (MyPricing)', () => {
     expect((await states()).some((s) => s.externalListingId === '1000008')).toBe(true);
   });
 
+  /**
+   * The description is what lets the core propose a link for a listing it has
+   * never seen, so it carries TCGPlayer's spellings verbatim and the condition
+   * in SKU vocabulary.
+   */
+  it('describes each row in TCGPlayer’s own words, with the condition translated', async () => {
+    const byId = new Map((await states()).map((s) => [s.externalListingId, s]));
+
+    expect(byId.get('1000001')?.description).toEqual({
+      title: 'Example Matte Sleeves - Blue (100-Pack)',
+      setName: 'Example Sleeve Brand',
+      productLine: 'Card Sleeves',
+      condition: 'SEALED',
+      printing: 'NORMAL',
+      language: 'EN',
+    });
+    expect(byId.get('1000007')?.description).toMatchObject({
+      title: 'Example Charizard',
+      condition: 'NM',
+      printing: 'HOLOFOIL',
+      language: 'JA',
+    });
+    expect(byId.get('1000008')?.description?.title).toBe('Example "Quoted" Card');
+  });
+
+  it('describes a row whose condition it cannot read without guessing one', async () => {
+    const odd = replaceCell(MY_PRICING, '"Near Mint Foil"', '"Pristine Shiny"');
+    const land = (await states(odd)).find((s) => s.externalListingId === '1000004');
+
+    expect(land?.description).toEqual({
+      title: 'Example Land',
+      setName: 'Example Set Two',
+      productLine: 'Magic',
+    });
+  });
+
   it('refuses a PullSheet, naming the file it wanted', async () => {
     const result = await connector.importInventory!(makeCtx(), PULL_SHEET);
     expect(result.records).toEqual([]);
@@ -505,7 +541,23 @@ describe('listing.export', () => {
 
     expect(result.problems).toEqual([]);
     expect(result.records).toEqual([
-      { externalListingId: '1000002', quantity: 4, price: 1333, currency: 'USD', active: true },
+      {
+        externalListingId: '1000002',
+        quantity: 4,
+        price: 1333,
+        currency: 'USD',
+        active: true,
+        // The descriptive columns survive the trip too, condition included:
+        // what the export spells, the import reads back as the same SKU.
+        description: {
+          title: 'Example Creature, the Wanderer',
+          setName: 'Example Set One',
+          productLine: 'Magic',
+          condition: 'NM',
+          printing: 'HOLOFOIL',
+          language: 'EN',
+        },
+      },
     ]);
   });
 });

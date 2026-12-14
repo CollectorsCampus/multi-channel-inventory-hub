@@ -4,6 +4,7 @@ import { ConnectorsModule } from '../connectors/connectors.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { MatchingService } from './matching.service';
 import { MatchingController } from './matching.controller';
+import { ListingComparisonService } from './listing-comparison.service';
 
 /**
  * Matching sits above both halves it joins: a channel (connectors) and the
@@ -14,7 +15,7 @@ import { MatchingController } from './matching.controller';
 @Module({
   imports: [CatalogModule, ConnectorsModule, InventoryModule],
   controllers: [MatchingController],
-  providers: [MatchingService],
+  providers: [MatchingService, ListingComparisonService],
   exports: [MatchingService],
 })
 export class MatchingModule {}

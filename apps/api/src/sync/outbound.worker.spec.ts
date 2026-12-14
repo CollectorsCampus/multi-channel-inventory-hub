@@ -257,6 +257,45 @@ describeQueue('outbound queue round trip', () => {
       expect(allocation.lastPushedAt).not.toBeNull();
     });
 
+    /**
+     * A file-based channel (TCGPlayer) declares no `listing.quantity`, but every
+     * stock change still queues a push for each pooled allocation on it. That
+     * push is expected and must vanish quietly — no error event, no alert, no
+     * call into the connector — or linking listings on a manual channel floods
+     * the log with failures nobody can act on.
+     */
+    it('skips quietly when the channel cannot push quantities', async () => {
+      const item = await seedItem(5);
+      const channel = await seedChannel();
+      const { ledger } = await inventory.upsertAllocation(item.id, {
+        channelInstanceId: channel.id,
+        mode: 'pooled',
+        maxQuantity: null,
+      });
+      const allocationId = ledger.allocations[0]!.id;
+
+      const calls: number[] = [];
+      const manual: Connector = {
+        ...fakeConnector(async (_ctx, req) => {
+          calls.push(req.quantity);
+        }),
+        capabilities: ['inventory.import'],
+      };
+
+      const { threw } = await runOneJob(manual, allocationId, channel.id);
+
+      // Completing rather than throwing is the point: a thrown job is a failed
+      // job, logged as a warning by the real worker on every stock change.
+      expect(threw).toBe(false);
+      expect(calls).toEqual([]);
+      expect(await prisma.syncEvent.count({ where: { entityId: allocationId } })).toBe(0);
+      expect(await prisma.alert.count({ where: { channelInstanceId: channel.id } })).toBe(0);
+      const allocation = await prisma.channelAllocation.findUniqueOrThrow({
+        where: { id: allocationId },
+      });
+      expect(allocation.listedQuantity).toBe(0);
+    });
+
     it('records an error event and raises an alert when the push fails terminally', async () => {
       const item = await seedItem(3);
       const channel = await seedChannel();
@@ -473,7 +512,7 @@ describeQueue('outbound queue round trip', () => {
     allocationId: string,
     channelInstanceId: string,
     options: { attempts?: number } = {},
-  ): Promise<void> {
+  ): Promise<{ threw: boolean }> {
     const { OutboundWorker } = await import('./outbound.worker');
 
     const registry = { list: () => [], get: () => connector } as never;
@@ -523,9 +562,11 @@ describeQueue('outbound queue round trip', () => {
         attemptsMade: 0,
         id: 'test-job',
       });
+      return { threw: false };
     } catch {
-      // A failing push rethrows so BullMQ can retry it. The callers asserting
+      // A failing push rethrows so BullMQ can retry it. Most callers asserting
       // on failure care about the recorded outcome, not the rethrow.
+      return { threw: true };
     }
   }
 });

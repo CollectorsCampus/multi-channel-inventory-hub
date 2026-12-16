@@ -5,6 +5,22 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.2] — 2026-12-15
+
+Dependency fixes only. **Nothing changes in how the hub behaves**, and there is
+**no schema migration** — a drop-in on 0.16.1.
+
+### Security
+
+- **Cleared five Dependabot advisories in build tooling** (`glob` and `minimatch`, via
+  `@nestjs/cli` 12), plus a sixth that the upgrade itself introduced (`minimatch` 11.0.9,
+  pinned exactly by that release, now held at 11.0.10). All were in the build tree — the
+  published image installs production dependencies only — so none was reachable in a
+  running hub; this keeps the advisory list honest rather than closing a hole.
+- **Two advisories remain open on purpose** (`effect` and `deepmerge-ts`, both inside
+  Prisma's config loader, which only ever reads this project's own config file). Clearing
+  them means the Prisma 7 major, which is a deliberate upgrade of its own.
+
 ## [0.16.1] — 2026-12-14
 
 Link what the TCGPlayer comparison could not, and send pull sheets from the browser.

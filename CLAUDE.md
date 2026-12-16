@@ -1625,12 +1625,12 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#193** is released as **v0.16.1** (no migration since
-`channel_exports` in 0.16.0). **#194–#196 are on `main` after it, in no released image** —
-dependency hygiene only, nothing to upgrade for (see "Dependabot, 2026-12-15" below). The operator runs **TCGPlayer Pro with in-store
-kiosks**, so TCGPlayer is a live sales channel; the Palworld game merge is benched.
-Releases take a **patch** bump each while iterating fast (0.16.2 next). Earlier notes below
-describe earlier states and are kept for what they explain.
+None. Everything through **#197** is on `main` and released as **v0.16.2** (no migration
+since `channel_exports` in 0.16.0). 0.16.2 is dependency hygiene only — see "Dependabot,
+2026-12-15" below. The operator runs **TCGPlayer Pro with in-store kiosks**, so TCGPlayer
+is a live sales channel; the Palworld game merge is benched. Releases take a **patch** bump
+each while iterating fast (0.16.3 next). Earlier notes below describe earlier states and
+are kept for what they explain.
 
 ### v0.16.1 (2026-12-14) — find a match, and pull sheets from the extension
 

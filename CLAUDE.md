@@ -1632,6 +1632,35 @@ is a live sales channel; the Palworld game merge is benched. Releases take a **p
 each while iterating fast (0.16.3 next). Earlier notes below describe earlier states and
 are kept for what they explain.
 
+### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy
+
+No code changed and nothing here ships: these are **import files the operator loads from
+the `/catalog` Import panel**, produced by scripts in `private/dev/` (untracked, like the
+scrape scripts before them). Full detail, sources and the reasoning are in
+`docs/CONNECTOR_ROADMAP.md` ("Jurassic Park TCG" and the Neuroscape "Sealed product"
+subsection); the durable facts:
+
+- **Files** (all in `private/`, gitignored): `jurassic-park-cards.json` (286 cards, namespace
+  `jurassic-park`), `jurassic-park-sealed.json` (6), `neuroscape-cards.json` (256, scraped
+  August — its image URLs have long expired, re-scrape before importing if images matter),
+  `neuroscape-sealed.json` (9). Built by `fetch-jurassic-park.mjs`, `scrape-neuroscape.mjs`
+  and the new `build-sealed.mjs`.
+- **Sealed ids are manufacturer item codes**, not titles — retailers disagree on titles
+  (BS-01 is "Silent Giant" at one, "Outland Pedator" at another) but share the code. Sealed
+  is a **static, annotated table** because no machine-readable source lists boxes, and
+  because **a name is permanent once imported** (the import never renames): anything with a
+  single source or an unreleased name was left out on purpose, with the reason beside it.
+- **The Jurassic Park Terms (§07a) cover "card data", not only images.** Images are off and
+  the operator is asking the publisher; that permission should be worded to cover the data.
+- **"Missing cards" that weren't:** retailers' "101 + 24" vs the publisher's "96 + 23" for
+  BS-01 is, on the evidence, the five area-card colour groups (`ARX*`) counted inside each
+  set — everything above common matches rarity by rarity. Probable, not proven.
+- **Proven through the published 0.16.2 image** on a throwaway database: all four files
+  import with zero problems, re-import is a no-op, search finds them, and intake of a
+  sealed box and a card builds the right SKUs.
+- **Palworld is now ingestable from tcgcsv** (category 91: 330 / 168 products in BP01 / BP02,
+  with prices) — what the benched Palworld game merge was waiting for.
+
 ### v0.16.1 (2026-12-14) — find a match, and pull sheets from the extension
 
 Tagged after the "Prepare v0.16.1" merge (#193), carrying #192. Tags `0.16.1`, `0.16` and

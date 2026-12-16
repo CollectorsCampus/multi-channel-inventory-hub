@@ -20,6 +20,7 @@ import {
   type LocalSetSummary,
 } from '../api/catalog';
 import { useCurrentUser } from '../auth';
+import { filterSets } from '../setFilter';
 import { SecretFields } from '../components/SchemaForm';
 
 /**
@@ -378,6 +379,7 @@ function IngestPanel() {
   const [game, setGame] = useState('');
   const [listRequested, setListRequested] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState('');
 
   // Default to the first source that can actually ingest — offering one that
   // cannot would make the panel's only possible answer an error.
@@ -393,6 +395,7 @@ function IngestPanel() {
   // silently ingest the wrong thing.
   useEffect(() => {
     setSelected(new Set());
+    setFilter('');
     setListRequested(false);
   }, [sourceKey, game]);
 
@@ -427,6 +430,22 @@ function IngestPanel() {
       (b.releasedAt ?? '').localeCompare(a.releasedAt ?? ''),
     );
   }, [available.data]);
+
+  /**
+   * What the filter lets through. Everything the list shows is what **Select
+   * all** acts on, so the filter is also how an operator picks a subset in one
+   * step — and why it is a plain substring match, not a fuzzy one.
+   */
+  const shown = useMemo(() => filterSets(sorted, filter), [sorted, filter]);
+  const shownIds = useMemo(() => new Set(shown.map((s) => s.setId)), [shown]);
+  const allShownSelected = shown.length > 0 && shown.every((s) => selected.has(s.setId));
+  /**
+   * Selected sets the current filter is hiding. Selection deliberately
+   * survives a filter change — otherwise picking from two brands would mean
+   * ingesting one, then the other — which makes this the number that matters:
+   * a run acts on **every** selected set, visible or not, so it has to be said.
+   */
+  const hiddenSelected = [...selected].filter((id) => !shownIds.has(id)).length;
 
   return (
     <div className="panel">
@@ -513,12 +532,32 @@ function IngestPanel() {
             refused server-side rather than ingesting everything.
           </p>
           <div className="inline-form">
+            <input
+              type="search"
+              placeholder="Filter sets by name — commas mean “or”, e.g. ultra pro, bcw"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              aria-label="Filter sets by name"
+              className="set-filter"
+            />
+          </div>
+          {filter.trim() !== '' && (
+            <p className="field-hint">
+              {shown.length} of {sorted.length} set(s) match.
+              {shown.length === 0 && ' Nothing to select — change the filter.'}
+            </p>
+          )}
+          <div className="inline-form">
             <button
               type="button"
-              onClick={() => setSelected(new Set(sorted.map((s) => s.setId)))}
-              disabled={selected.size === sorted.length}
+              // Adds to the selection rather than replacing it, so two filters
+              // in turn build one list.
+              onClick={() =>
+                setSelected((prev) => new Set([...prev, ...shown.map((s) => s.setId)]))
+              }
+              disabled={shown.length === 0 || allShownSelected}
             >
-              Select all {sorted.length}
+              {filter.trim() === '' ? `Select all ${shown.length}` : `Select ${shown.length} shown`}
             </button>
             <button
               type="button"
@@ -529,6 +568,12 @@ function IngestPanel() {
             </button>
             {selected.size > 0 && <span className="muted">{selected.size} selected</span>}
           </div>
+          {hiddenSelected > 0 && (
+            <p className="field-hint">
+              <strong>{hiddenSelected}</strong> selected set(s) are hidden by the filter. They will
+              still be ingested — clear the filter to see them.
+            </p>
+          )}
           {/*
             The server's own guard is a *default* of 50, and it refuses rather
             than truncating — so a deliberate 217-set run would otherwise be
@@ -545,7 +590,7 @@ function IngestPanel() {
             </p>
           )}
           <div className="ingest-sets">
-            {sorted.map((set) => (
+            {shown.map((set) => (
               <label key={set.setId} className="inline-check">
                 <input
                   type="checkbox"

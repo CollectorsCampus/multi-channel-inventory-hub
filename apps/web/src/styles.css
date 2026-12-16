@@ -458,6 +458,14 @@ pre.payload {
 
 /* The ingest picker: many small checkbox rows, columnar so a 100-set game
    stays scannable. */
+/* The set filter takes the whole row. Its placeholder carries the one thing the
+   box cannot show otherwise — that a comma means "or" — and a default-width
+   input cut it off at "Filter sets by name — c". */
+.set-filter {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 .ingest-sets {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));

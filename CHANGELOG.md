@@ -5,6 +5,15 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Filter the sets in Catalog → Ingest.** A source can offer hundreds of sets (tcgcsv's
+  accessory categories alone are 302), and picking a few meant finding and ticking each by hand.
+  A filter box now narrows the list by name, and **Select shown** picks what is showing.
+  A comma means "or", so `ultra pro, bcw, vault x` shows all three brands at once. Selection
+  survives a change of filter, and the panel says how many selected sets the current filter is
+  hiding, since a run ingests every selected set, visible or not.
+
 ## [0.16.2] — 2026-12-15
 
 Dependency fixes only. **Nothing changes in how the hub behaves**, and there is

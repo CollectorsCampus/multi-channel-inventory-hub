@@ -479,7 +479,17 @@ SKU with no `CatalogExternalRef` still gets a valid `hub:<skuId>:…` code, so i
 listed on Shopify and tagged by the normal rules. What is missing until a source appears is
 search-by-name at intake, images, and **market prices** — so no repricing for its singles.
 
-### Palworld TCG — _re-checked 2026-08-31: TCGPlayer opened the category; products not yet populated_
+### Palworld TCG — _re-checked 2026-12-16: tcgcsv is now populated and ingestable_
+
+**Update 2026-12-16 — the skeleton below has filled in.** Category 91 now has **10 groups**
+(BP01 Dawn of Palpagos, BP02 Legends Awaken, BP03 Eternal Ascent publishing 2027-01-29,
+three trial decks, a sleeve-and-card set, promo and prototype cards), and they hold real
+products **and prices** — measured: BP01 **330 products / 238 price rows**, BP02 **168 / 168**,
+promos 60 / 56, 51 in each Eternal Ascent trial deck. So the zero-code ingest
+described next is available now, and it is the thing the "Palworld game merge" was benched
+waiting for. The non-convergence note below applies the moment it runs.
+
+_The original 2026-08-31 entry, kept for what it explains:_
 
 **The wait is ending as predicted.** tcgcsv now carries **category 91, "Palworld OFFICIAL
 CARD GAME"**, with 3 groups matching Bushiroad's launch lineup exactly (BP01 Dawn of
@@ -576,6 +586,99 @@ match, which is the screen's strongest evidence tier.
 Unofficial fallbacks if it ever becomes urgent: `mainframemeta.com` (fan deck builder
 claiming all Genesis cards) and the Fandom wiki — both scrape targets with no stability
 promise, both worse than waiting.
+
+#### Sealed product, 2026-12-16 — built from the distributor's own list
+
+The scrape covers cards only; the card gallery lists no boxes. Sealed product comes from
+**PHD Games**, the distributor, whose three Neuroscape announcements (Kickstarter,
+Unlimited, Unlimited Reprint) carry **item codes, MSRPs and release dates**, cross-checked
+against Asmodee USA (`NSGENUN…` codes) and Zulu's Games (UPCs). The codes are the ids; a
+name is permanent once imported, so the table is a static, annotated script
+(`private/dev/build-sealed.mjs` → `private/neuroscape-sealed.json`) rather than a scraper
+of three retailers' HTML.
+
+Emitted (9, all under set `Genesis`, namespace `neuroscape`): the Kickstarter Edition
+booster display and its three 2-player kits (Hacker/Cybernetic, Corpo/Dustrunner,
+Thrasher/Mystic), and the Unlimited Edition booster display, retail booster pack, 2-player
+kit, Master Diver Kit and RAM Station. The edition is in the **name**, not a second set —
+cards and boxes then share one `Genesis` row on the catalog screen.
+
+**Deliberately not emitted**, with codes kept in the script so nobody re-derives them:
+the **Unlimited Reprint** line (`…RP`; releases January 2027, so names and contents may
+still move) — add it when it ships; and `NSCGENUNWC01` **Welcome Kits (Limit 6)**, a free
+store demo give-away rather than stock.
+
+### Jurassic Park TCG — _built 2026-12-16; no marketplace carries it, so the publisher's own data is the source_
+
+CardMonster Inc.'s game, first sets released 2026-11-20: starter decks ST01 _When
+Dinosaurs Ruled the Earth_ and ST02 _The Gate Is Open_, booster BS01 _Outland Predator_,
+and the expansion EX01 _Raptor Strike_. **Not in tcgcsv** (newest category 95, checked
+2026-12-16) and, per the check recorded in the fetch script on 2026-12-15, not on
+CardTrader. The same shape as Neuroscape and Palworld: ingest-by-import until a catalogue
+appears.
+
+**Cards — 286, from the publisher's own static file.** `jurassicparktcg.com/data/cards.json`
+is the file the site's own card browser loads; the set names are in its JavaScript bundle.
+Two requests, no browser, no authentication (`private/dev/fetch-jurassic-park.mjs` →
+`private/jurassic-park-cards.json`, namespace `jurassic-park`). Verified identical to the
+live file on 2026-12-16: BS01 **119** (96 base + 23 parallel), EX01 **63** (52 + 11), ST01
+22, ST02 22, five `ARX*` area-card sets (16) and five promo sets (44). Names embed the card
+number so the storefront search finds it (`Spinosaurus [Flame] - BS01-001`,
+`… (Parallel) - BS01-001`); the card's id is the publisher's own.
+
+**The Terms cover data, not just images — read before enabling images.** §07(a) forbids
+copying or commercially exploiting "Site content, including card images **and card data**,
+without authorization"; §07(d) forbids bots that impose "unreasonable burden". `robots.txt`
+allows generic agents and reserves AI _training_ (`ai-train=no`), which an inventory import
+is not, and this is two requests. But the operator is a commercial seller, so the sensible
+reading is that the **permission being asked of the publisher should cover the data too**.
+Images are therefore **off** (`--images` adds `cdn.jurassicparktcg.com/cards/full/<id>.png`,
+and a re-import fills them in without renaming anything).
+
+**A count discrepancy that turned out not to be a gap.** Retailers describe BS-01 as
+"101 types + 24 Parallel" and EX-01 as "57 types + 11 Parallel"; the publisher lists 96 + 23
+and 52 + 11 — five base cards short in each set, which reads as unpublished chase cards.
+It is probably not. Compared rarity by rarity, **everything above common matches exactly**
+(BS-01: SSR 2, SR 8, R 20, UC 28; EX-01: SSR 2, SR 6, R 10, UC 15), and the whole gap is
+**5 commons per set** — the number of area-card colour groups, all of which the publisher
+files separately under `ARXB/G/M/P/R` (all common). BS-01's one extra parallel is
+`ARXM-002_p1`, which exists. So the retailers appear to count the area types inside each
+set while the publisher lists them under shared codes. **Probable, not proven** — the
+per-set area allocation cannot be confirmed from outside. Do not probe the image CDN for
+numbers past the published range: that is spoiler-hunting under the same Terms.
+
+**Sealed — 6 products** (`private/dev/build-sealed.mjs` → `private/jurassic-park-sealed.json`),
+ids are the **manufacturer item codes**, because three retailers disagree on titles but
+share the code — one calls BS-01 "Silent Giant", another "Outland Pedator", for the same
+`JPCBS00101R`. A `-BOX`/`-PACK` suffix separates two products that share a code.
+
+| Id                 | Product                                        | Seen at                        |
+| ------------------ | ---------------------------------------------- | ------------------------------ |
+| `JPCBS00101R-BOX`  | Outland Predator (BS-01) Booster Box           | Flipside, Stomping Grounds, MM |
+| `JPCBS00101R-PACK` | Outland Predator (BS-01) Booster Pack          | Miniature Market only          |
+| `JPCEX00101R-BOX`  | Raptor Strike (EX-01) Extra Booster Box        | Flipside, Stomping Grounds, MM |
+| `JPCEX00101R-PACK` | Raptor Strike (EX-01) Extra Booster Pack       | Miniature Market only          |
+| `JPCST00101F`      | When Dinosaurs Ruled the Earth (ST-01) Starter | Flipside, Stomping Grounds, MM |
+| `JPCST00102F`      | The Gate Is Open (ST-02) Starter Deck          | Flipside, Stomping Grounds, MM |
+
+Box: 24 packs of 6 cards. Starter: 44 Dinosaur, 16 Event, 3 Character and 12 Area cards,
+plus a playmat and rulebook. **Judgement calls, since names are permanent:** the publisher's
+spelling wins over the retailers' typos ("Dinosaurus", "Rule", "Pedator"), and EX-01 is
+"Extra Booster" (the distributor-feed wording) although the publisher's site says
+"Expansion Pack". **The 24-box cases** (`JPCBScase00101R`, `JPCEXcase00101R`) are
+deliberately **not** emitted: one retailer lists them under SKUs that look retailer-made,
+and a name cannot be changed later. Add them when a second source carries them.
+
+**When a real catalogue appears** its ingest will not converge on these rows (no shared id
+namespace, by construction), so the move is a session on the duplicates screen — collector
+numbers match, its strongest evidence tier. TCGPlayer categories follow wide retail, so
+re-check `tcgcsv.com/tcgplayer/categories` a few weeks out.
+
+**Proven through the real application, not just generated.** All four files (286 + 6 Jurassic
+Park, 256 + 9 Neuroscape) were imported into a fresh database through the **published 0.16.2
+image**: zero problems, a re-import creates nothing, sets group as expected (BS01 = 119 cards
+\+ 2 sealed), intake search finds boxes and cards, and taking a sealed box and a card into the
+ledger produced `SEALED/NORMAL/EN` and `NM/NORMAL/EN` SKUs.
 
 ## Suggested order
 

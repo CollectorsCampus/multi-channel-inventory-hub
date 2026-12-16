@@ -5,6 +5,12 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.3] — 2026-12-16
+
+A filter for the ingest panel's list of sets.
+
+**No schema migration** — a drop-in on 0.16.2.
+
 ### Added
 
 - **Filter the sets in Catalog → Ingest.** A source can offer hundreds of sets (tcgcsv's

@@ -583,6 +583,32 @@ appears its ingest will **not** converge on the imported rows (no shared id name
 construction), so the migration is a session on the duplicates screen — collector numbers
 match, which is the screen's strongest evidence tier.
 
+#### The gallery went empty, 2026-12-16 — the scrape cannot refresh images right now
+
+Re-running `scrape-neuroscape.mjs` to refresh the expired image links failed with "No cards
+found". **Not a script bug and not blocking:** the public gallery returns no cards at all.
+Driving the real page in headless Chrome, and confirmed by the operator in an ordinary
+browser, a search for a card known to exist ("Hex") returns nothing. The page's own request
+— `POST api.admin.carde.io/api/v2/deckbuilder/cards/search-with-filters/` with
+`{"game_id":134,"query":…,"limit":50,"offset":0}` — answers 200 with
+`{"cards":[],"total":0}`, and so does the same call with no query. The filter menus still
+render, so the page works; the card index behind it is empty (an outage, a data migration, or
+the gallery deliberately withdrawn — unknown).
+
+**Two things have changed since August, so expect the script to need rework when cards
+return:** the gallery no longer lists everything on load (it shows "No cards found. Search for
+a card or use the filters" until a query is made), and the card data is fetched client-side
+in pages of 50 rather than server-rendered, so the script's `img[src*="/_next/image"]`
+selector may no longer match. The sturdier approach then is to drive the page's own search
+and read the page's own responses — **not** to call the Carde.io API directly, which was
+deliberately ruled out above. Do not build that blind: there is nothing to test it against.
+
+**What this costs:** only image refreshes. The imported rows keep their names and numbers; the
+stored August image links have expired, which matters only on the day a Shopify listing is
+created (Shopify copies the image at creation). Until the gallery returns, add the photo by
+hand on the product. **Sealed product is unaffected** — it was never scraped and carries no
+images.
+
 Unofficial fallbacks if it ever becomes urgent: `mainframemeta.com` (fan deck builder
 claiming all Genesis cards) and the Fandom wiki — both scrape targets with no stability
 promise, both worse than waiting.

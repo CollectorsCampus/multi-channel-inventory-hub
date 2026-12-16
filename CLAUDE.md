@@ -1625,11 +1625,59 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#190** is on `main` and released as **v0.16.0** (one
-migration, `channel_exports`). The operator runs **TCGPlayer Pro with in-store kiosks**,
-so TCGPlayer is a live sales channel; the Palworld game merge is benched. Releases take a
-**patch** bump each while iterating fast (0.16.2 next). Earlier notes below describe earlier
-states and are kept for what they explain.
+None. Everything through **#193** is on `main` and released as **v0.16.1** (no migration
+since `channel_exports` in 0.16.0). The operator runs **TCGPlayer Pro with in-store
+kiosks**, so TCGPlayer is a live sales channel; the Palworld game merge is benched.
+Releases take a **patch** bump each while iterating fast (0.16.2 next). Earlier notes below
+describe earlier states and are kept for what they explain.
+
+### v0.16.1 (2026-12-14) — find a match, and pull sheets from the extension
+
+Tagged after the "Prepare v0.16.1" merge (#193), carrying #192. Tags `0.16.1`, `0.16` and
+`latest` all at digest `sha256:83d7cef4…`, replacing 0.16.0's `sha256:d50ca1cd…`. **No
+migration.**
+
+- **Find a match for a listing the comparison could not name.** The comparison already
+  found no exact name for these rows, so nothing is proposed — each gets a search the
+  operator judges. It searches **held items and the local catalogue**: a held item links by
+  id (`/match/link-item`, the path that needs no catalogue ref); a catalogue product goes
+  through confirmation, adding the item to the hub at 0 with condition/printing/language
+  **prefilled from what TCGPlayer says about the listing** — prefilled, not decided, since
+  that description is evidence rather than identity. `searchStart` trims bracketed and
+  dashed qualifiers (`(Alternate Art)`, ` - Sleeved Booster Pack`) from where the search
+  begins, and returns the title whole if stripping would leave under three characters.
+- **The extension now sends pull sheets**, told apart from pricing exports **by header,
+  never by filename**, through `POST /channels/:id/exports/sales` — the same
+  `ChannelFilesService.importFile(…, 'orders', …)` the channel card's Manual sync upload
+  runs, so each sale is keyed on order and SKU and sending a sheet twice records nothing
+  twice. **Editor, not admin**, unlike that upload: it is what the extension's key can do,
+  recording a sale moves stock no further than an editor's own quantity edit can, and a key
+  for the extension should not need an admin's.
+  - **Module wiring, because it will be asked again:** the route lives beside the export
+    route in `MatchingModule`, which therefore imports `ChannelsModule` — and
+    `ChannelsModule` now **exports** `ChannelFilesService`. No cycle: `ChannelsModule`
+    imports `ConnectorsModule`, `InventoryModule` and `SyncModule`, not `MatchingModule`.
+- **Still unproven against the live portal**, as in 0.16.0: whether TCGPlayer's download
+  URL can be re-read by the extension at all. `send.html`'s drop-a-file path remains the
+  fallback for exactly that.
+
+Verified the established way, **in the artifact rather than on the workflow's word**
+(2026-12-15). Anonymously: `0.16.1`, `0.16` and `latest` resolve to the one digest, with
+real `linux/amd64` and `linux/arm64` children plus the two attestation manifests. Inside
+the pulled image: `apps/api/package.json` reads 0.16.1, `exports/sales` is in the built
+controller, **zero compiled spec files**, zero `vite`/`vitest`/`esbuild` (`--prod` held),
+and the pins intact — `fastify@5.12.8`, `find-my-way@9.10.2`, `js-yaml@5.5.1`,
+`nodemailer@10.6.4`, `bullmq@6.7.13`. Booted against a fresh throwaway database: all **11
+migrations** applied, `/health/ready` 200, its own OpenAPI document reports
+`info.version: 0.16.1` with **89 paths** including `/channels/{id}/exports/sales`, and the
+boot log lists **`scryfall, tcgcsv, cardtrader, palworld, imported`** — the log can prove
+`imported` since 0.16.0.
+
+**A freshly started `hub-test-db` has no schema, and the symptom is alarming rather than
+obvious**: 449 of 892 API tests fail with `The table public.stock_movements does not
+exist`, which reads like a regression. Run `prisma migrate deploy` from `packages/db` with
+`DATABASE_URL` pointed at it (non-destructive on an empty database) before judging a
+failure. All 892 pass once migrated.
 
 ### v0.16.0 (2026-12-14) — the export extension, the daily summary, quieter oversells
 

@@ -1625,8 +1625,9 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#193** is on `main` and released as **v0.16.1** (no migration
-since `channel_exports` in 0.16.0). The operator runs **TCGPlayer Pro with in-store
+None. Everything through **#193** is released as **v0.16.1** (no migration since
+`channel_exports` in 0.16.0). **#194–#196 are on `main` after it, in no released image** —
+dependency hygiene only, nothing to upgrade for (see "Dependabot, 2026-12-15" below). The operator runs **TCGPlayer Pro with in-store
 kiosks**, so TCGPlayer is a live sales channel; the Palworld game merge is benched.
 Releases take a **patch** bump each while iterating fast (0.16.2 next). Earlier notes below
 describe earlier states and are kept for what they explain.
@@ -1678,6 +1679,24 @@ obvious**: 449 of 892 API tests fail with `The table public.stock_movements does
 exist`, which reads like a regression. Run `prisma migrate deploy` from `packages/db` with
 `DATABASE_URL` pointed at it (non-destructive on an empty database) before judging a
 failure. All 892 pass once migrated.
+
+#### Dependabot, 2026-12-15 — 7 open to 2 (#194, #196)
+
+`@nestjs/cli` 12 (#194) cleared the `glob` 13 / `minimatch` 10 alerts that the v0.13.0 note
+below said were waiting on it — a build tool only, so nothing shipped changed. **Open now:
+`effect` and `deepmerge-ts`, both under `@prisma/config` 6.19.3**, which exact-pins them.
+
+- **Prisma 7 would not clear both, which the earlier note only half-said.** `@prisma/config`
+  7.10.1 moves `deepmerge-ts` to 8.0.2 (patched) but still pins `effect` at **3.20.0**; the
+  fix is 3.22.1. So taking the Prisma 7 major — itself a deliberate upgrade with config
+  changes — buys one of the two. Not worth doing for the alerts alone.
+- **A bump that clears alerts can mint one.** `@nestjs/cli` 12.0.15 declares
+  `minimatch: 11.0.9` **exactly**, and a minimatch advisory (11.0.6–11.0.9, fixed 11.0.10)
+  landed the same day. Dependabot's own update run for it **failed**, which is the tell for
+  an exact pin: a refresh cannot move one. #196 added `"minimatch@11": "^11.0.10"` to
+  `pnpm.overrides`, scoped so the unrelated 3.x line is left alone (5 overrides now;
+  `pnpm check:overrides` knows). **After merging a dependency bump, re-read the open alerts
+  a few minutes later** — the rescan is what shows what it introduced.
 
 ### v0.16.0 (2026-12-14) — the export extension, the daily summary, quieter oversells
 

@@ -1650,6 +1650,14 @@ subsection); the durable facts:
   is a **static, annotated table** because no machine-readable source lists boxes, and
   because **a name is permanent once imported** (the import never renames): anything with a
   single source or an unreleased name was left out on purpose, with the reason beside it.
+- **The catalogue titles deliberately differ from the store's existing listings** (decided
+  2026-12-16, after the store was read). Those listings already use the same manufacturer
+  codes as their seller SKU (`JPCBS00101R`, `NSCGENUNBD01`, …) — which confirms the id
+  scheme — but with their own titles ("Booster Display (24CT)" where the catalogue says
+  "Booster Box"; "Sleeved Booster Pack" for the retail-packaging pack). The operator chose the
+  catalogue titles over aligning. Expect `/match` to rate those listings below an exact-title
+  match (untested), so they are reviewed rather than bulk-accepted; the SKUs still agree.
+  The store's plain Neuroscape "Booster Pack" (no SKU) has no catalogue counterpart.
 - **The Jurassic Park Terms (§07a) cover "card data", not only images.** Images are off and
   the operator is asking the publisher; that permission should be worded to cover the data.
 - **"Missing cards" that weren't:** retailers' "101 + 24" vs the publisher's "96 + 23" for

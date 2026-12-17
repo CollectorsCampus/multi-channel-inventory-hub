@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
-import { useCatalogSources, useLocalSearch, type CatalogCandidate } from '../api/catalog';
+import {
+  useCatalogSources,
+  useLocalById,
+  useLocalSearch,
+  type CatalogCandidate,
+} from '../api/catalog';
 import { useChannels } from '../api/channels';
 import { formatPrice } from '../api/inventory';
 import {
@@ -203,8 +208,23 @@ function ManualLink({
   const [printing, setPrinting] = useState('NORMAL');
   const [language, setLanguage] = useState('EN');
 
+  const [tcgId, setTcgId] = useState('');
+
   const search = useLocalSearch(text, game || undefined);
-  const results = search.data?.candidates ?? [];
+  const byId = useLocalById(tcgId);
+  // An id, once typed, is the whole question: it names one product, so the name
+  // and game boxes stop mattering rather than narrowing an answer already exact.
+  const usingId = tcgId.trim().length >= 3;
+  const active = usingId ? byId : search;
+  const results = active.data?.candidates ?? [];
+
+  // One product with that id is the answer, so take it — the operator pasted an
+  // identity and should not have to tick the only row offered. More than one is
+  // left to them, as everywhere else.
+  const soleId = usingId && results.length === 1 ? results[0] : undefined;
+  useEffect(() => {
+    if (soleId) setPicked(soleId);
+  }, [soleId]);
 
   const printings =
     picked?.printings && picked.printings.length > 0 ? picked.printings : ['NORMAL', 'FOIL'];
@@ -234,11 +254,27 @@ function ManualLink({
           />
         </label>
 
+        <label className="field">
+          <span>TCGPlayer product id (optional)</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="e.g. 662182 — the number in the product page address"
+            value={tcgId}
+            onChange={(e) => {
+              setTcgId(e.target.value);
+              setPicked(null);
+            }}
+            aria-label="TCGPlayer product id"
+          />
+        </label>
+
         <div className="inline-form">
           <input
             type="text"
-            placeholder="Search the catalog by name"
+            placeholder="Or search the catalog by name"
             value={text}
+            disabled={usingId}
             onChange={(e) => {
               setText(e.target.value);
               setPicked(null);
@@ -249,6 +285,7 @@ function ManualLink({
             type="text"
             placeholder="Game (optional)"
             value={game}
+            disabled={usingId}
             onChange={(e) => {
               setGame(e.target.value);
               setPicked(null);
@@ -257,11 +294,20 @@ function ManualLink({
           />
         </div>
 
-        {search.isFetching && <p className="muted">Searching…</p>}
-        {search.isSuccess && text.trim().length >= 2 && results.length === 0 && (
+        {active.isFetching && <p className="muted">Searching…</p>}
+        {usingId && byId.isSuccess && results.length === 0 && (
           <p className="muted">
-            Nothing in the local catalogue matches. If the set was never ingested, ingest it from{' '}
-            <Link to="/catalog">Catalog</Link> first.
+            No item with TCGPlayer product id {tcgId.trim()} in the local catalogue. Use the number
+            in the product page address — not the Id column of a pricing export, which names one
+            condition — and ingest its set from <Link to="/catalog">Catalog</Link> if it has not
+            been.
+          </p>
+        )}
+        {!usingId && search.isSuccess && text.trim().length >= 2 && results.length === 0 && (
+          <p className="muted">
+            Nothing in the local catalogue matches
+            {game.trim() ? ` in “${game.trim()}” — try clearing the game box` : ''}. If the set was
+            never ingested, ingest it from <Link to="/catalog">Catalog</Link> first.
           </p>
         )}
 

@@ -5,6 +5,25 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Fixed
+
+- **The manual-link panel found nothing when a game was typed the way it is spoken.** The game box
+  was an exact, case-sensitive match against the catalogue's own spelling, and tcgcsv files
+  Lorcana under "Lorcana TCG" — so "Lorcana", the word on every box, matched no item and the page
+  blamed the set for not being ingested. The game is now resolved against the games the catalogue
+  actually holds: exact first, then ignoring case, then containment either way, and the first tier
+  that finds anything wins, so "Magic" is never widened to "Magic: Arena". The empty-result message
+  now suggests clearing the game box when one was given.
+
+### Added
+
+- **Find an item by its TCGPlayer product id.** The manual-link panel has an optional box for the
+  number in a TCGPlayer product page's address. It names one product, so it brings that item up
+  directly — and selects it when it is the only one — instead of asking for a name. Product level:
+  the `TCGplayer Id` column of a pricing export names one condition of one printing and is not
+  found, and the message says so. Only TCGPlayer and tcgcsv ids are looked up, since CardTrader's
+  and Cardmarket's are plain integers that would otherwise collide.
+
 ## [0.16.4] — 2026-12-17
 
 A page listing everything on the store that the hub is not linked to.

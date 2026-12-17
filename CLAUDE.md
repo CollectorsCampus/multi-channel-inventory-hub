@@ -1625,12 +1625,14 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#202** is on `main` and released as **v0.16.3** (no migration
-since `channel_exports` in 0.16.0). 0.16.3 adds the ingest panel's set filter (web-only);
-0.16.2 was dependency hygiene only — see "Dependabot, 2026-12-15" below. The operator runs
+None. Everything through **#204** is on `main` and released as **v0.16.4** (no migration
+since `channel_exports` in 0.16.0). 0.16.4 adds the **Unlinked** page — every listing on a
+channel that nothing in the hub points at, from `POST /channels/:id/match/unlinked`; 0.16.3
+added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see "Dependabot,
+2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.4 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.5 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy

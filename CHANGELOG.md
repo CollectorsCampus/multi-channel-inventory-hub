@@ -5,6 +5,12 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.4] — 2026-12-17
+
+A page listing everything on the store that the hub is not linked to.
+
+**No schema migration** — a drop-in on 0.16.3.
+
 ### Added
 
 - **An Unlinked page: every listing on the store that nothing in the hub is linked to.** `/match`

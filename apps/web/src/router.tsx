@@ -6,6 +6,7 @@ import { IntakePage } from './pages/IntakePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ChannelsPage } from './pages/ChannelsPage';
 import { MatchPage } from './pages/MatchPage';
+import { UnlinkedPage } from './pages/UnlinkedPage';
 import { ListOnChannelPage } from './pages/ListOnChannelPage';
 import { ActivityPage } from './pages/ActivityPage';
 import { QueryConsolePage } from './pages/QueryConsolePage';
@@ -182,6 +183,18 @@ const matchRoute = createRoute({
 });
 
 /**
+ * What a channel is selling that nothing here is linked to. In the main
+ * navigation rather than behind developer mode: it is a thing to look at, not a
+ * setup step, and the question it answers recurs every time stock is added on
+ * the storefront directly.
+ */
+const unlinkedRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/unlinked',
+  component: UnlinkedPage,
+});
+
+/**
  * The mirror of `/match`, and reached the same way — from a channel. Matching
  * links listings that exist; this makes ones that do not.
  */
@@ -225,6 +238,7 @@ const routeTree = rootRoute.addChildren([
   catalogRoute,
   channelsRoute,
   matchRoute,
+  unlinkedRoute,
   listRoute,
   activityRoute,
   queryConsoleRoute,

@@ -28,6 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               page explains the restriction if they lack the role (§8: the UI
               reflects permissions, it never enforces them). */}
           <Link to="/channels">Channels</Link>
+          <Link to="/unlinked">Unlinked</Link>
           <Link to="/activity">
             Activity
             {/* An alert nobody notices is an alert that does not work. */}

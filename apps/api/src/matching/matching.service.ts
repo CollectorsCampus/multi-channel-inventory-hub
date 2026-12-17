@@ -1,5 +1,17 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { hasCapability, type CatalogCandidate } from '@hub/connector-sdk';
+import {
+  BadGatewayException,
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  hasCapability,
+  type CatalogCandidate,
+  type ChannelListing,
+  type ChannelListingPage,
+} from '@hub/connector-sdk';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChannelContextFactory } from '../connectors/channel-context.service';
 import { CatalogSourceRegistry } from '../catalog/catalog-source-registry.service';
@@ -14,6 +26,7 @@ import {
   type MatchTarget,
   type ProposalSummary,
 } from './propose';
+import { splitUnlinked, type UnlinkedListing } from './unlinked';
 
 /**
  * Linking a channel's existing listings to the ledger.
@@ -48,6 +61,10 @@ import {
  */
 const LOCAL_CANDIDATE_LIMIT = 2000;
 
+/** Storefront listings read per page, and the most pages one scan will read. */
+const SCAN_PAGE_SIZE = 250;
+const SCAN_MAX_PAGES = 40;
+
 export interface ProposeRequest {
   channelInstanceId: string;
   /** Catalog source to draw candidates from — "tcgcsv", "scryfall". */
@@ -70,6 +87,16 @@ export interface ProposeResponse {
   nextCursor?: string;
   /** How many catalogue candidates the set yielded, for when nothing matched. */
   candidateCount: number;
+}
+
+export interface UnlinkedReport {
+  channel: { id: string; name: string };
+  /** Distinct listings the channel reported. */
+  scanned: number;
+  /** Of those, how many an allocation here already points at. */
+  linked: number;
+  /** Everything else, by title. Not paged: the page filters and pages it. */
+  unlinked: UnlinkedListing[];
 }
 
 export interface ConfirmLink {
@@ -245,6 +272,78 @@ export class MatchingService {
       skipped,
       candidateCount: targets.length,
       ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
+    };
+  }
+
+  /**
+   * Every listing on a channel that nothing in the hub points at.
+   *
+   * Reads the whole storefront, not a page of it: "what is not linked?" has no
+   * useful partial answer, and a list that stops after the first thousand reads
+   * as a complete one. A store too large for one scan is refused rather than
+   * truncated, for the same reason `crossLink` refuses.
+   *
+   * Reads only — nothing is written here or on the channel. Linking what this
+   * finds is the same explicit act it always was, through `confirm` or
+   * `linkItem`.
+   */
+  async unlinked(channelInstanceId: string, signal?: AbortSignal): Promise<UnlinkedReport> {
+    const { connector, ctx, displayName } = await this.channels.resolve(channelInstanceId, {
+      ...(signal ? { signal } : {}),
+    });
+
+    if (!hasCapability(connector.capabilities, 'listing.enumerate')) {
+      throw new BadRequestException(
+        `"${displayName}" cannot list what it is already selling, so there is nothing to ` +
+          `compare. A file-based channel is compared through its inventory export instead.`,
+      );
+    }
+
+    const gap = intervalFor(connector.rateLimit);
+    const listings: ChannelListing[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+
+    do {
+      if (++pages > SCAN_MAX_PAGES) {
+        throw new BadRequestException(
+          `"${displayName}" has more than ${SCAN_MAX_PAGES * SCAN_PAGE_SIZE} listings, more ` +
+            `than one scan will read.`,
+        );
+      }
+      let page: ChannelListingPage;
+      try {
+        page = await this.limiter.run(connector.key, gap, () =>
+          connector.enumerateListings!(ctx, {
+            limit: SCAN_PAGE_SIZE,
+            ...(cursor !== undefined ? { cursor } : {}),
+          }),
+        );
+      } catch (error) {
+        if (error instanceof HttpException) throw error;
+        // The channel's own words, not a bare 500. A scan is the first thing an
+        // operator runs against a new channel, and "Internal server error" for a
+        // wrong secret sends them to the logs for what the connector already knew.
+        throw new BadGatewayException(
+          `"${displayName}" could not be read: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      listings.push(...page.listings);
+      cursor = page.nextCursor;
+    } while (cursor !== undefined);
+
+    const split = splitUnlinked(listings, await this.linkedIds(channelInstanceId));
+
+    this.logger.log(
+      `Scanned "${displayName}": ${split.scanned} listing(s), ${split.linked} linked, ` +
+        `${split.unlinked.length} not linked.`,
+    );
+
+    return {
+      channel: { id: channelInstanceId, name: displayName },
+      scanned: split.scanned,
+      linked: split.linked,
+      unlinked: split.unlinked,
     };
   }
 

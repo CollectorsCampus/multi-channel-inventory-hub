@@ -40,6 +40,20 @@ export class MatchingController {
     return this.matching.propose({ channelInstanceId, ...body });
   }
 
+  @Post('unlinked')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'List every listing on this channel that nothing in the hub is linked to.',
+    description:
+      'Reads the whole channel and nothing is written. A listing counts as linked when an ' +
+      'allocation on this channel carries its id. Each row says whether its seller SKU is a ' +
+      'code this hub wrote — a link that was lost, which re-matching recovers with certainty. ' +
+      'POST because a full scan takes real time and spends the channel’s rate limit.',
+  })
+  unlinked(@Param('id') channelInstanceId: string) {
+    return this.matching.unlinked(channelInstanceId);
+  }
+
   @Post('confirm')
   @RequireRole('editor')
   @ApiOperation({

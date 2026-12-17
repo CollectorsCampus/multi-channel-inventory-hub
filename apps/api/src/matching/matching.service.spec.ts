@@ -313,6 +313,104 @@ describeDb('MatchingService', () => {
     });
   });
 
+  describe('unlinked', () => {
+    it('lists every listing nothing points at, and stops listing one once it is linked', async () => {
+      const before = await matching.unlinked(channelId);
+      expect(before).toMatchObject({ scanned: 2, linked: 0 });
+      expect(before.unlinked.map((l) => l.externalListingId).sort()).toEqual([
+        ETB_GID,
+        PIKACHU_GID,
+      ]);
+
+      await confirmEtb();
+
+      const after = await matching.unlinked(channelId);
+      expect(after).toMatchObject({ scanned: 2, linked: 1 });
+      expect(after.unlinked.map((l) => l.externalListingId)).toEqual([PIKACHU_GID]);
+    });
+
+    it('reads every page rather than the first, and asks for no search', async () => {
+      enumerateListings
+        .mockResolvedValueOnce({
+          listings: [{ externalListingId: 'a', title: 'A' }],
+          nextCursor: 'c1',
+        })
+        .mockResolvedValueOnce({
+          listings: [{ externalListingId: 'b', title: 'B' }],
+          nextCursor: 'c2',
+        })
+        .mockResolvedValueOnce({ listings: [{ externalListingId: 'c', title: 'C' }] });
+
+      const report = await matching.unlinked(channelId);
+
+      expect(report.scanned).toBe(3);
+      expect(enumerateListings).toHaveBeenCalledTimes(3);
+      // The cursor is handed back verbatim, and a search would silently turn the
+      // scan into a partial one.
+      expect(enumerateListings.mock.calls[1]![1]).toMatchObject({ cursor: 'c1' });
+      expect(enumerateListings.mock.calls[2]![1]).toMatchObject({ cursor: 'c2' });
+      for (const call of enumerateListings.mock.calls) expect(call[1]).not.toHaveProperty('search');
+    });
+
+    it('flags a code this hub wrote on a listing nothing points at', async () => {
+      enumerateListings.mockResolvedValueOnce({
+        listings: [
+          { externalListingId: 'a', title: 'A', sku: 'tcgcsv:704143:SEALED:NORMAL:EN' },
+          { externalListingId: 'b', title: 'B', sku: 'ULP12345' },
+        ],
+      });
+
+      const { unlinked } = await matching.unlinked(channelId);
+
+      expect(unlinked.find((l) => l.externalListingId === 'a')?.hubCode).toBe(true);
+      expect(unlinked.find((l) => l.externalListingId === 'b')?.hubCode).toBe(false);
+    });
+
+    it('says what the channel refused, rather than a bare server error', async () => {
+      enumerateListings.mockRejectedValueOnce(new Error('Shopify refused these credentials'));
+
+      await expect(matching.unlinked(channelId)).rejects.toThrow(
+        /"Test Store" could not be read: Shopify refused these credentials/,
+      );
+    });
+
+    it('writes nothing', async () => {
+      await matching.unlinked(channelId);
+
+      expect(await prisma.channelAllocation.count()).toBe(0);
+      expect(await prisma.inventoryItem.count()).toBe(0);
+      expect(updateListingSku).not.toHaveBeenCalled();
+    });
+
+    it('refuses a channel that cannot enumerate', async () => {
+      const manual = {
+        resolve: vi.fn(async () => ({
+          connector: {
+            key: 'tcgplayer',
+            displayName: 'TCGPlayer',
+            capabilities: ['orders.import'],
+          } as unknown as Connector,
+          ctx: {} as Ctx,
+          displayName: 'TCGPlayer',
+          enabled: true,
+        })),
+      } as unknown as ChannelContextFactory;
+
+      const service = new MatchingService(
+        prisma as unknown as PrismaService,
+        manual,
+        { get: vi.fn() } as unknown as CatalogSourceRegistry,
+        {} as CatalogService,
+        {} as IntakeService,
+        {} as InventoryService,
+      );
+
+      await expect(service.unlinked(channelId)).rejects.toThrow(
+        /cannot list what it is already selling/i,
+      );
+    });
+  });
+
   describe('confirm', () => {
     it('creates the catalog item, SKU and allocation with the listing id', async () => {
       const result = await confirmEtb(20999);

@@ -366,3 +366,41 @@ export function useCrossLink(channelInstanceId: string) {
       }),
   });
 }
+
+/** A listing on a channel that nothing in the hub is linked to. */
+export interface UnlinkedListing {
+  externalListingId: string;
+  title: string;
+  sku?: string;
+  barcode?: string;
+  /** Cents. */
+  price?: number;
+  currency?: string;
+  /** False for a draft or archived product. Absent where the channel does not say. */
+  active?: boolean;
+  /** The seller SKU is a code this hub wrote, so a link existed once. */
+  hubCode: boolean;
+}
+
+export interface UnlinkedReport {
+  channel: { id: string; name: string };
+  scanned: number;
+  linked: number;
+  unlinked: UnlinkedListing[];
+}
+
+/**
+ * Scan a channel for listings nothing is linked to.
+ *
+ * A mutation for the reason `propose` is one: it reads a whole storefront, which
+ * takes seconds and spends the channel's rate limit, and a query would be
+ * refetched whenever someone switched tabs.
+ */
+export function useScanUnlinked() {
+  return useMutation({
+    mutationFn: (channelInstanceId: string) =>
+      apiFetch<UnlinkedReport>(`/channels/${channelInstanceId}/match/unlinked`, {
+        method: 'POST',
+      }),
+  });
+}

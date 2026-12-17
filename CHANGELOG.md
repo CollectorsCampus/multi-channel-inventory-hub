@@ -5,6 +5,19 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **An Unlinked page: every listing on the store that nothing in the hub is linked to.** `/match`
+  proposes links one set at a time, which answers "what could these be?" but never "what is on
+  the storefront that the hub knows nothing about?". The new **Unlinked** page in the top
+  navigation scans the whole channel and lists every listing no allocation points at, with a
+  filter over title, SKU and barcode, a status filter, and a **Link →** on each row that opens the
+  match screen's manual link with that listing already filled in. Reads only. A row whose seller
+  SKU is a code this hub wrote is marked: a link existed once and re-matching it is certain.
+  Backed by `POST /channels/:id/match/unlinked`, which reads every page of the channel (refusing,
+  not truncating, a store too large for one scan) and reports a channel's own error message in
+  place of a bare 500.
+
 ## [0.16.3] — 2026-12-16
 
 A filter for the ingest panel's list of sets.

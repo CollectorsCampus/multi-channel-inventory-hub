@@ -22,7 +22,7 @@
 import type { IngestableSet } from './api/catalog';
 
 /** Lower-case, accents removed (so `pokemon` finds `Pokémon`), whitespace collapsed. */
-function normalise(value: string): string {
+export function normalise(value: string): string {
   return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 

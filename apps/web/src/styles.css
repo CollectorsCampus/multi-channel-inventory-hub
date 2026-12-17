@@ -461,7 +461,8 @@ pre.payload {
 /* The set filter takes the whole row. Its placeholder carries the one thing the
    box cannot show otherwise — that a comma means "or" — and a default-width
    input cut it off at "Filter sets by name — c". */
-.set-filter {
+.set-filter,
+.list-filter {
   flex: 1 1 100%;
   min-width: 0;
 }

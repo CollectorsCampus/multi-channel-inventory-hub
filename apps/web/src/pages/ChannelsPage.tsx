@@ -368,7 +368,7 @@ function ChannelCard({ channel }: { channel: Channel }) {
         {channel.capabilities.includes('listing.enumerate') && (
           <p className="field-hint">
             <Link to="/match">Match listings →</Link> Link products already on this channel to
-            inventory, one set at a time.
+            inventory, one set at a time. <Link to="/unlinked">See what is not linked →</Link>
           </p>
         )}
 

@@ -188,7 +188,22 @@ export function UnlinkedPage() {
                 {rows.map((l) => (
                   <tr key={l.externalListingId}>
                     <td>
-                      <span className="cell-title">{l.title}</span>
+                      {/* Straight to the item in the platform's own admin, in a new tab,
+                          so the review list is still here when you come back. Plain
+                          text where the channel cannot say where that is. */}
+                      {l.adminUrl ? (
+                        <a
+                          className="cell-title"
+                          href={l.adminUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open in the channel's admin (new tab)"
+                        >
+                          {l.title} <span aria-hidden="true">↗</span>
+                        </a>
+                      ) : (
+                        <span className="cell-title">{l.title}</span>
+                      )}
                       <span className="cell-sub">
                         <code>{l.externalListingId}</code>
                         {l.barcode && ` · barcode ${l.barcode}`}
@@ -209,7 +224,14 @@ export function UnlinkedPage() {
                       )}
                     </td>
                     <td>
-                      <Link to="/match" search={{ listing: l.externalListingId }}>
+                      {/* A new tab: the next row is the next job, and the scan that
+                          produced this list is not cheap to run again. */}
+                      <Link
+                        to="/match"
+                        search={{ listing: l.externalListingId }}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
                         Link →
                       </Link>
                     </td>

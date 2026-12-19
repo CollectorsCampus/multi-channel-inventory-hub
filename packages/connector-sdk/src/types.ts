@@ -465,6 +465,13 @@ export interface ChannelListing {
   /** The channel's advertised quantity, where it reports one. */
   quantity?: number;
   active?: boolean;
+  /**
+   * Where the platform's own admin shows this listing, when it can be built from
+   * what the enumeration already read. Never constructed from a guess: a link
+   * that 404s reads as a broken feature, so a connector that cannot form one
+   * omits it.
+   */
+  adminUrl?: string;
 }
 
 /** One page of {@link ChannelListing}s. */

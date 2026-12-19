@@ -5,15 +5,19 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **The Unlinked page opens its links in a new tab.** "Link →" now opens the manual-link panel in
+  a new tab, so the list you are working down — and the scan that produced it — is still there
+  when you come back.
+
 ### Added
 
-- **The item page links to the TCGPlayer seller page.** A "TCGplayer seller" link beside the
-  public one, to `store.tcgplayer.com/admin/product/manage/<product id>`.
-- **The item page shows the store's barcode and seller SKU.** Read live from each linked listing,
-  as the store links beside them already are, so there is no extra request and no stored copy to go
-  stale. The seller SKU is shown only when it is the seller's own code — often the manufacturer's
-  item code on sealed product — and is dropped where the field holds a code this hub wrote.
-  `ListingUrlResult` gained optional `barcode` and `sku`.
+- **Each unlinked listing links to its page in the Shopify admin.** The product name is now a link
+  (marked ↗, new tab) straight to that variant in the admin. It is built during the scan from ids
+  the enumeration already reads, so it costs no extra Shopify request per row. `ChannelListing`
+  gained an optional `adminUrl`; a connector that cannot form one omits it and the name stays
+  plain text. No new scope — `read_products` already covers it.
 
 ## [0.16.5] — 2026-12-18
 

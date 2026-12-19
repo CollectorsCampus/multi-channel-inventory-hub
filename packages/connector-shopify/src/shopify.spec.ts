@@ -107,7 +107,12 @@ function mockClient(overrides: Record<string, unknown> = {}) {
                 sku: 'PKM-SSP-ETB',
                 barcode: '820650861234',
                 price: '49.99',
-                product: { title: 'Surging Sparks Elite Trainer Box', status: 'ACTIVE' },
+                legacyResourceId: '111',
+                product: {
+                  title: 'Surging Sparks Elite Trainer Box',
+                  status: 'ACTIVE',
+                  legacyResourceId: '333',
+                },
               },
               {
                 id: 'gid://shopify/ProductVariant/112',
@@ -1211,6 +1216,29 @@ describe('enumerating existing listings', () => {
 
     const page = await connector.enumerateListings!(ctx(), {});
     expect(page.listings[0]!.title).toBe('Surging Sparks Elite Trainer Box - Default Title');
+  });
+
+  it('links each listing to its admin page, built from ids the page already read', async () => {
+    const { client } = mockClient();
+    const connector = createShopifyConnector({ client });
+
+    const page = await connector.enumerateListings!(ctx(), {});
+
+    expect(page.listings[0]!.adminUrl).toBe(
+      'https://test-store.myshopify.com/admin/products/333/variants/111',
+    );
+    // The second fixture row carries no numeric ids: a half-built path would land
+    // somewhere other than the item, so no link is better than a wrong one.
+    expect(page.listings[1]!.adminUrl).toBeUndefined();
+  });
+
+  it('omits the admin link when no shop domain is configured', async () => {
+    const { client } = mockClient();
+    const connector = createShopifyConnector({ client });
+
+    const page = await connector.enumerateListings!(ctx({ config: {} }), {});
+
+    expect(page.listings[0]!.adminUrl).toBeUndefined();
   });
 
   it('carries sku and barcode when present and omits them when not', async () => {

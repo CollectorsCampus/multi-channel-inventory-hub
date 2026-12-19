@@ -5,6 +5,13 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **Linking a match defaults the condition to Sealed**, not Near Mint, in both the manual-link
+  panel and the review list. A condition read from a listing's title still wins in the review list;
+  the default applies only where the title said nothing, and that row still warns that it implied
+  no condition.
+
 ## [0.16.5] — 2026-12-18
 
 The manual-link panel finds items by a loosely typed game, and by TCGPlayer id.

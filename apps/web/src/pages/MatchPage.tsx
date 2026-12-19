@@ -204,7 +204,9 @@ function ManualLink({
   const [text, setText] = useState('');
   const [game, setGame] = useState('');
   const [picked, setPicked] = useState<CatalogCandidate | null>(null);
-  const [condition, setCondition] = useState('NM');
+  // Sealed, because this store's listings are mostly sealed product. A single
+  // is one change of the dropdown away, and the dropdown is always shown.
+  const [condition, setCondition] = useState<string>(DEFAULT_CONDITION);
   const [printing, setPrinting] = useState('NORMAL');
   const [language, setLanguage] = useState('EN');
 
@@ -418,6 +420,9 @@ function ManualLink({
   );
 }
 
+/** Offered when nothing says otherwise. Always editable, and never overrides a title's own. */
+const DEFAULT_CONDITION = 'SEALED';
+
 interface Decision {
   accepted: boolean;
   /** Which candidate, for an ambiguous proposal. */
@@ -450,7 +455,9 @@ function ReviewList({
         {
           accepted: false,
           ...(p.status === 'matched' ? { targetId: p.candidate.target.id } : {}),
-          condition: p.derived?.condition ?? 'NM',
+          // What the title said wins; only when it said nothing does the default
+          // apply, and the row still warns that it implied no condition.
+          condition: p.derived?.condition ?? DEFAULT_CONDITION,
           ...(p.derived?.printing !== undefined ? { printing: p.derived.printing } : {}),
           ...(p.derived?.language !== undefined ? { language: p.derived.language } : {}),
         } satisfies Decision,

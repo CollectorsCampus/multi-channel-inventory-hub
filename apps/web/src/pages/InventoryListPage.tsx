@@ -387,6 +387,8 @@ export function InventoryListPage() {
       : search.channel
         ? { channelInstanceId: search.channel }
         : {}),
+    ...(search.linked ? { linkedChannelInstanceId: search.linked } : {}),
+    ...(search.notLinked ? { notLinkedChannelInstanceId: search.notLinked } : {}),
     // Sent only when on: `inStock: false` would be a different query key and a
     // needless refetch for the same rows.
     ...(inStockOnly ? { inStock: true } : {}),
@@ -423,6 +425,8 @@ export function InventoryListPage() {
     search.game,
     search.set,
     search.channel,
+    search.linked,
+    search.notLinked,
     search.page,
     inStockOnly,
   ]);
@@ -654,6 +658,43 @@ export function InventoryListPage() {
           ))}
         </select>
 
+        {/* "Linked" is stricter than the filter above: an allocation carrying a
+            listing id, so a row intake left behind does not count. Together the
+            two answer "on Shopify but not on TCGPlayer". */}
+        <select
+          value={search.linked ?? ''}
+          aria-label="Linked on channel"
+          onChange={(e) =>
+            void navigate({
+              search: (prev) => ({ ...prev, linked: e.target.value || undefined, page: 1 }),
+            })
+          }
+        >
+          <option value="">Linked on: any</option>
+          {(channels.data ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              Linked on: {c.displayName} · {c.connectorKey}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={search.notLinked ?? ''}
+          aria-label="Not linked on channel"
+          onChange={(e) =>
+            void navigate({
+              search: (prev) => ({ ...prev, notLinked: e.target.value || undefined, page: 1 }),
+            })
+          }
+        >
+          <option value="">Not linked on: any</option>
+          {(channels.data ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              Not linked on: {c.displayName} · {c.connectorKey}
+            </option>
+          ))}
+        </select>
+
         <select
           value={pageSize}
           aria-label="Rows per page"
@@ -780,7 +821,11 @@ export function InventoryListPage() {
             {!query.isLoading && table.getRowModel().rows.length === 0 && (
               <tr>
                 <td colSpan={columns.length} className="empty">
-                  {search.search || search.condition?.length || search.channel
+                  {search.search ||
+                  search.condition?.length ||
+                  search.channel ||
+                  search.linked ||
+                  search.notLinked
                     ? 'No items match those filters.'
                     : 'No inventory yet. Add your first item above.'}
                 </td>

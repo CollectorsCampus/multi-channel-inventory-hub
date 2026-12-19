@@ -146,6 +146,18 @@ export interface InventoryQuery {
   setName?: string;
   /** Items on no channel at all. Mutually sensible with `channelInstanceId`, not with it. */
   unlisted?: boolean;
+  /**
+   * Items with an allocation on this channel *that carries a listing id* — the
+   * hub drives a real listing there, not merely a row intake left behind.
+   */
+  linkedChannelInstanceId?: string;
+  /**
+   * The opposite: no allocation on this channel carries a listing id. An
+   * allocation with no listing id counts as not linked, because nothing on the
+   * channel is attached to it. Combine with `linkedChannelInstanceId` for
+   * "linked on Shopify but not on TCGPlayer".
+   */
+  notLinkedChannelInstanceId?: string;
   /** Only items physically held — `quantityOnHand > 0`. */
   inStock?: boolean;
   hasUnallocated?: boolean;
@@ -426,6 +438,39 @@ export class InventoryService {
       // `hasUnallocated` below this one *is* expressible in SQL, so it narrows
       // the result set rather than the current page.
       ...(query.unlisted ? { allocations: { none: {} } } : {}),
+      // In `AND` rather than another `allocations` key, which would silently
+      // replace the filters above — and each other: "linked here, not linked
+      // there" is two conditions on the same relation.
+      ...(query.linkedChannelInstanceId || query.notLinkedChannelInstanceId
+        ? {
+            AND: [
+              ...(query.linkedChannelInstanceId
+                ? [
+                    {
+                      allocations: {
+                        some: {
+                          channelInstanceId: query.linkedChannelInstanceId,
+                          externalListingId: { not: null },
+                        },
+                      },
+                    },
+                  ]
+                : []),
+              ...(query.notLinkedChannelInstanceId
+                ? [
+                    {
+                      allocations: {
+                        none: {
+                          channelInstanceId: query.notLinkedChannelInstanceId,
+                          externalListingId: { not: null },
+                        },
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          }
+        : {}),
       // Physically on the shelf. A zero row is not junk to be tidied away — it
       // is a card that has sold out and keeps its price, its links and its
       // history — but most of the time it is not what someone browsing wants

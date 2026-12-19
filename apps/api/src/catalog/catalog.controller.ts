@@ -124,6 +124,17 @@ export class LocalSearchQueryDto {
   @MaxLength(200)
   setName?: string;
 
+  @ApiPropertyOptional({
+    example: '662182',
+    description:
+      'A TCGPlayer product id (the number in the product page URL). When given, the other ' +
+      'filters are ignored and the item holding that id is returned.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  externalId?: string;
+
   @ApiPropertyOptional({ default: 50, maximum: 500 })
   @IsOptional()
   @Type(() => Number)
@@ -334,6 +345,10 @@ export class CatalogController {
   @RequireRole('viewer')
   @ApiOperation({ summary: 'Search the local catalog. Needs no network.' })
   async localSearch(@Query() query: LocalSearchQueryDto) {
+    if (query.externalId !== undefined && query.externalId.trim() !== '') {
+      return { candidates: await this.catalog.findLocalByExternalId(query.externalId) };
+    }
+
     const candidates = await this.catalog.searchLocal({
       text: query.text ?? '',
       ...(query.game !== undefined ? { game: query.game } : {}),

@@ -405,6 +405,86 @@ describeDb('CatalogIngestService', () => {
     });
   });
 
+  /**
+   * Reported by the operator: typing "Lorcana" — the word on every box — into the
+   * manual-link panel found nothing, because tcgcsv stores the game as
+   * "Lorcana TCG" and the filter was an exact, case-sensitive match. The page
+   * then blamed the set for not being ingested.
+   */
+  describe('local search by game and id', () => {
+    const service = () =>
+      new CatalogService(
+        { get: vi.fn() } as unknown as CatalogSourceRegistry,
+        prisma as unknown as PrismaService,
+        noCredentials,
+      );
+
+    const seed = async (
+      name: string,
+      game: string,
+      refs: Array<[string, string]>,
+      setName = 'Some Set',
+    ) =>
+      prisma.catalogItem.create({
+        data: {
+          name,
+          searchName: name.toLowerCase(),
+          game,
+          setName,
+          externalRefs: { create: refs.map(([source, externalId]) => ({ source, externalId })) },
+        },
+      });
+
+    beforeEach(async () => {
+      await seed('Amethyst Booster Pack', 'Lorcana TCG', [
+        ['tcgcsv', '9001'],
+        ['tcgplayer', '9001'],
+      ]);
+      await seed('Amethyst Charm', 'Magic', [['scryfall', 'abc']]);
+    });
+
+    it.each(['Lorcana', 'lorcana', 'LORCANA TCG', 'Lorcana TCG!'])(
+      'finds a game typed as %s',
+      async (typed) => {
+        const found = await service().searchLocal({ text: 'amethyst', game: typed });
+
+        expect(found.map((c) => c.name)).toEqual(['Amethyst Booster Pack']);
+      },
+    );
+
+    it('does not widen an exact game to others that merely contain it', async () => {
+      await seed('Amethyst Deck', 'Magic: Arena', [['scryfall', 'def']]);
+
+      const found = await service().searchLocal({ text: 'amethyst', game: 'Magic' });
+
+      expect(found.map((c) => c.name)).toEqual(['Amethyst Charm']);
+    });
+
+    it('still matches nothing for a game that does not exist', async () => {
+      expect(await service().searchLocal({ text: 'amethyst', game: 'Yu-Gi-Oh' })).toEqual([]);
+    });
+
+    it('finds an item by its TCGPlayer product id', async () => {
+      const found = await service().findLocalByExternalId(' 9001 ');
+
+      expect(found).toHaveLength(1);
+      expect(found[0]?.name).toBe('Amethyst Booster Pack');
+      expect(found[0]?.sourceId).toBe('9001');
+    });
+
+    /** CardTrader's and Cardmarket's ids are plain integers too. */
+    it('does not offer another source’s product that shares the number', async () => {
+      await seed('Unrelated Card', 'Magic', [['cardtrader', '5555']]);
+
+      expect(await service().findLocalByExternalId('5555')).toEqual([]);
+    });
+
+    it('finds nothing for an unknown or blank id', async () => {
+      expect(await service().findLocalByExternalId('424242')).toEqual([]);
+      expect(await service().findLocalByExternalId('  ')).toEqual([]);
+    });
+  });
+
   /** Linking is identity. An ingest must never look like stock arriving. */
   it('credits no stock and records no movement', async () => {
     await ingest.ingest({ sourceKey: 'tcgcsv' });

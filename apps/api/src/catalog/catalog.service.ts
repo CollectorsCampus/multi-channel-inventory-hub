@@ -12,6 +12,38 @@ import { MinIntervalLimiter, intervalFor } from './rate-limiter';
 import { PrismaService } from '../prisma/prisma.service';
 import { CatalogCredentialsService } from './catalog-credentials.service';
 
+interface LocalItemRow {
+  name: string;
+  game: string | null;
+  setName: string | null;
+  imageUrl: string | null;
+  externalRefs: Array<{ source: string; externalId: string }>;
+}
+
+function toLocalCandidates(items: LocalItemRow[]): AttributedCandidate[] {
+  const candidates: AttributedCandidate[] = [];
+  for (const item of items) {
+    const externalIds: Record<string, string> = {};
+    for (const ref of item.externalRefs) externalIds[ref.source] = ref.externalId;
+
+    // An item with no refs cannot be re-verified or linked, so returning it
+    // would offer the operator something they cannot act on.
+    const attribution = pickAttribution(item.externalRefs);
+    if (!attribution) continue;
+
+    candidates.push({
+      sourceKey: attribution.source,
+      sourceId: attribution.externalId,
+      name: item.name,
+      externalIds,
+      ...(item.game !== null ? { game: item.game } : {}),
+      ...(item.setName !== null ? { setName: item.setName } : {}),
+      ...(item.imageUrl !== null ? { imageUrl: item.imageUrl } : {}),
+    });
+  }
+  return candidates;
+}
+
 /**
  * Catalog search for the intake flow (§7).
  *
@@ -51,13 +83,14 @@ export class CatalogService {
   async searchLocal(query: CatalogSearchQuery): Promise<AttributedCandidate[]> {
     const text = query.text?.trim().toLowerCase() ?? '';
     const setName = query.setName?.trim();
+    const games = query.game !== undefined ? await this.resolveGames(query.game) : undefined;
 
     // Prisma accepts either an exact string or a filter object here.
     const find = (setFilter: string | { contains: string } | undefined) =>
       this.prisma.catalogItem.findMany({
         where: {
           ...(text !== '' ? { searchName: { contains: text } } : {}),
-          ...(query.game !== undefined ? { game: query.game } : {}),
+          ...(games !== undefined ? { game: { in: games } } : {}),
           ...(setFilter !== undefined ? { setName: setFilter } : {}),
         },
         select: {
@@ -89,28 +122,81 @@ export class CatalogService {
       items = await find({ contains: setName });
     }
 
-    const candidates: AttributedCandidate[] = [];
-    for (const item of items) {
-      const externalIds: Record<string, string> = {};
-      for (const ref of item.externalRefs) externalIds[ref.source] = ref.externalId;
+    return toLocalCandidates(items);
+  }
 
-      // An item with no refs cannot be re-verified or linked, so returning it
-      // would offer the operator something they cannot act on.
-      const attribution = pickAttribution(item.externalRefs);
-      if (!attribution) continue;
+  /**
+   * Turn what an operator typed into the game names the catalog actually holds.
+   *
+   * The game column is exact and case-sensitive, and the spellings are the
+   * sources': tcgcsv files Lorcana under "Lorcana TCG" and Pokemon under
+   * "Pokemon". Matching the typed string exactly meant "Lorcana" — the word on
+   * every box — found nothing, with a message blaming the set for not being
+   * ingested. The distinct games are a short list, so the comparison is done
+   * here rather than in the query, which keeps it case-insensitive on all three
+   * dialects (§3).
+   *
+   * Exact first, then case-insensitive, then containment either way — so
+   * "lorcana" and "Lorcana TCG!" both find "Lorcana TCG" — and the first tier
+   * that yields anything wins, so a typed name that is exactly one game is never
+   * widened to others that merely contain it.
+   */
+  private async resolveGames(typed: string): Promise<string[]> {
+    const wanted = typed.trim();
+    if (wanted === '') return [typed];
 
-      candidates.push({
-        sourceKey: attribution.source,
-        sourceId: attribution.externalId,
-        name: item.name,
-        externalIds,
-        ...(item.game !== null ? { game: item.game } : {}),
-        ...(item.setName !== null ? { setName: item.setName } : {}),
-        ...(item.imageUrl !== null ? { imageUrl: item.imageUrl } : {}),
-      });
+    const groups = await this.prisma.catalogItem.groupBy({
+      by: ['game'],
+      where: { game: { not: null } },
+    });
+    const known = groups.map((g) => g.game).filter((g): g is string => g !== null);
+
+    const lower = wanted.toLowerCase();
+    const tiers: Array<(game: string) => boolean> = [
+      (g) => g === wanted,
+      (g) => g.toLowerCase() === lower,
+      (g) => g.toLowerCase().includes(lower) || lower.includes(g.toLowerCase()),
+    ];
+    for (const tier of tiers) {
+      const hits = known.filter(tier);
+      if (hits.length > 0) return hits;
     }
+    // Nothing resembles it: keep the typed value, which matches nothing — the
+    // honest answer, rather than silently ignoring the filter.
+    return [wanted];
+  }
 
-    return candidates;
+  /**
+   * Find the catalog item a TCGPlayer product id belongs to.
+   *
+   * The id in the product's URL (`tcgplayer.com/product/662182`) is the id the
+   * `tcgplayer` and `tcgcsv` refs hold, so an operator looking at a listing on
+   * TCGPlayer can paste it and land on the item without remembering how a
+   * catalogue spells a name. Restricted to those two namespaces: ids are plain
+   * integers, and CardTrader's and Cardmarket's would otherwise collide with
+   * them and offer a different product.
+   *
+   * Product level, not SKU level — the `TCGplayer Id` column in a pricing export
+   * names one condition of one printing, a different id space, and will not be
+   * found here.
+   */
+  async findLocalByExternalId(externalId: string): Promise<AttributedCandidate[]> {
+    const id = externalId.trim();
+    if (id === '') return [];
+    const items = await this.prisma.catalogItem.findMany({
+      where: {
+        externalRefs: { some: { externalId: id, source: { in: ['tcgplayer', 'tcgcsv'] } } },
+      },
+      select: {
+        name: true,
+        game: true,
+        setName: true,
+        imageUrl: true,
+        externalRefs: { select: { source: true, externalId: true } },
+      },
+      take: 10,
+    });
+    return toLocalCandidates(items);
   }
 
   /**

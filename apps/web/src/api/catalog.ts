@@ -198,6 +198,24 @@ export function useLocalSearch(text: string, game?: string, setName?: string) {
   });
 }
 
+/**
+ * The local catalog item holding a TCGPlayer product id — the number in a
+ * product page's address. Product level, not the SKU-level `TCGplayer Id` of a
+ * pricing export, which names one condition of one printing and is not found.
+ */
+export function useLocalById(externalId: string) {
+  const id = externalId.trim();
+  return useQuery({
+    queryKey: ['catalog', 'local', 'by-id', id],
+    queryFn: () =>
+      apiFetch<{ candidates: CatalogCandidate[] }>(
+        `/catalog/local/search?${new URLSearchParams({ externalId: id }).toString()}`,
+      ),
+    enabled: id.length >= 3,
+    staleTime: 30_000,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Credentials — for a source that declares secretFields, e.g. CardTrader.
 // Admin only. Never returns a value, only which fields are set.

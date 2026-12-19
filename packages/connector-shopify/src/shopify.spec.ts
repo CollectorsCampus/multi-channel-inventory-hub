@@ -138,6 +138,10 @@ function mockClient(overrides: Record<string, unknown> = {}) {
         return { productVariantsBulkUpdate: { userErrors: overrides.priceErrors ?? [] } } as T;
       }
 
+      if (query.includes('FindVariantByHubCode')) {
+        return (overrides.findByHubCode ?? { productVariantByIdentifier: null }) as T;
+      }
+
       if (query.includes('FindVariantBySku')) {
         return (overrides.findBySku ?? { productVariants: { nodes: [] } }) as T;
       }
@@ -819,8 +823,8 @@ describe('reconciliation', () => {
   });
 });
 
-describe('writing our id into the SKU field', () => {
-  it('writes through inventoryItem, which is where Shopify keeps a variant SKU', async () => {
+describe('writing our id onto the variant', () => {
+  it('writes the inventory_hub.code metafield and leaves the SKU field alone', async () => {
     const { client, calls } = mockClient();
     const connector = createShopifyConnector({ client });
 
@@ -829,8 +833,16 @@ describe('writing our id into the SKU field', () => {
     const write = calls.find((c) => c.query.includes('SetVariantSku'));
     expect(write?.variables).toMatchObject({
       productId: PRODUCT,
-      variants: [{ id: VARIANT, inventoryItem: { sku: '704143' } }],
+      variants: [
+        {
+          id: VARIANT,
+          metafields: [{ namespace: 'inventory_hub', key: 'code', type: 'id', value: '704143' }],
+        },
+      ],
     });
+    // The seller's SKU is not part of this write at all.
+    const variants = write?.variables?.variants as Array<Record<string, unknown>>;
+    expect(variants[0]).not.toHaveProperty('inventoryItem');
   });
 
   /**
@@ -845,9 +857,9 @@ describe('writing our id into the SKU field', () => {
     await connector.updateListingSku!(ctx(), { externalListingId: VARIANT, sku: '00704143' });
 
     const write = calls.find((c) => c.query.includes('SetVariantSku'));
-    const variants = write?.variables?.variants as Array<{ inventoryItem: { sku: string } }>;
+    const variants = write?.variables?.variants as Array<{ metafields: Array<{ value: string }> }>;
     // Not trimmed to '704143', not prefixed, not coerced to a number.
-    expect(variants[0]!.inventoryItem.sku).toBe('00704143');
+    expect(variants[0]!.metafields[0]!.value).toBe('00704143');
   });
 
   it('refuses to blank a seller’s SKU', async () => {
@@ -920,8 +932,11 @@ describe('creating a listing', () => {
     expect(variants[0]).toMatchObject({
       id: NEW_VARIANT,
       price: '12.99',
-      inventoryItem: { sku: CODE, tracked: true },
+      inventoryItem: { tracked: true },
+      metafields: [{ namespace: 'inventory_hub', key: 'code', type: 'id', value: CODE }],
     });
+    // The code is not written to the seller's SKU field.
+    expect(variants[0]!.inventoryItem).not.toHaveProperty('sku');
   });
 
   it('sets no quantity, leaving stock to the one code path that owns it', async () => {
@@ -1029,7 +1044,15 @@ describe('creating a listing', () => {
     expect(add?.variables?.productId).toBe(PRODUCT);
     expect((add?.variables?.variants as Array<Record<string, unknown>>)[0]).toMatchObject({
       optionValues: [{ optionName: 'Condition', name: 'Lightly Played' }],
-      inventoryItem: { sku: 'tcgcsv:662182:LP:NORMAL:EN', tracked: true },
+      inventoryItem: { tracked: true },
+      metafields: [
+        {
+          namespace: 'inventory_hub',
+          key: 'code',
+          type: 'id',
+          value: 'tcgcsv:662182:LP:NORMAL:EN',
+        },
+      ],
     });
     expect(result).toEqual({
       externalListingId: NEW_VARIANT,
@@ -2280,7 +2303,11 @@ describe('setting custom fields on a created listing', () => {
         Record<string, unknown>
       >
     )[0];
-    expect(variant?.metafields).toBeUndefined();
+    // Only the hub code: the product-owned game field stays off a product the
+    // operator already curated.
+    expect(variant?.metafields).toEqual([
+      { namespace: 'inventory_hub', key: 'code', type: 'id', value: CODE },
+    ]);
   });
 
   it('puts variant-owned fields on the variant', async () => {
@@ -2301,6 +2328,7 @@ describe('setting custom fields on a created listing', () => {
     )[0];
     expect(variant?.metafields).toEqual([
       { namespace: 'custom', key: 'grade', type: 'metaobject_reference', value: gameField.value },
+      { namespace: 'inventory_hub', key: 'code', type: 'id', value: CODE },
     ]);
   });
 
@@ -2379,4 +2407,103 @@ runConnectorContractTests({
   connector: createShopifyConnector({ client: mockClient().client }),
   makeCtx: () => ctx(),
   validWebhook: signedOrder(ORDER),
+});
+
+describe('finding a listing by its hub code', () => {
+  const CODE = 'tcgcsv:704143:SEALED:NORMAL:EN';
+
+  it('asks for an exact lookup on the unique metafield and returns what it finds', async () => {
+    const { client, calls } = mockClient({
+      findByHubCode: { productVariantByIdentifier: { id: 'gid://shopify/ProductVariant/55' } },
+    });
+    const connector = createShopifyConnector({ client });
+
+    const result = await connector.createListing!(ctx(), { sku: CODE, title: 'Booster Box' });
+
+    expect(result).toEqual({
+      externalListingId: 'gid://shopify/ProductVariant/55',
+      createdProduct: false,
+      alreadyExisted: true,
+    });
+    expect(calls.find((c) => c.query.includes('FindVariantByHubCode'))?.variables).toEqual({
+      namespace: 'inventory_hub',
+      key: 'code',
+      value: CODE,
+    });
+    // Found by the exact lookup, so nothing is created and no SKU search runs.
+    expect(calls.some((c) => c.query.includes('CreateDraftProduct'))).toBe(false);
+    expect(calls.some((c) => c.query.includes('FindVariantBySku'))).toBe(false);
+  });
+
+  it('still finds a listing stamped into the SKU field before the move', async () => {
+    const { client } = mockClient({
+      findBySku: {
+        productVariants: { nodes: [{ id: 'gid://shopify/ProductVariant/77', sku: CODE }] },
+      },
+    });
+    const connector = createShopifyConnector({ client });
+
+    const result = await connector.createListing!(ctx(), { sku: CODE, title: 'Booster Box' });
+
+    expect(result.externalListingId).toBe('gid://shopify/ProductVariant/77');
+    expect(result.alreadyExisted).toBe(true);
+  });
+
+  it('falls back to the SKU search on a store that has no definition yet', async () => {
+    const { client, calls } = mockClient();
+    const original = client.request.bind(client);
+    client.request = (async (c: Ctx, query: string, variables?: Record<string, unknown>) => {
+      if (query.includes('FindVariantByHubCode')) {
+        throw new Error("Metafield definition of type 'id' is required when using custom ids.");
+      }
+      return original(c, query, variables);
+    }) as typeof client.request;
+    const connector = createShopifyConnector({ client });
+
+    await connector.createListing!(ctx(), { sku: CODE, title: 'Booster Box' });
+
+    // Searched the SKU field instead of failing, then created the product.
+    expect(calls.some((c) => c.query.includes('FindVariantBySku'))).toBe(true);
+    expect(calls.some((c) => c.query.includes('CreateDraftProduct'))).toBe(true);
+  });
+
+  it('does not swallow an unrelated failure as "not there"', async () => {
+    const { client } = mockClient();
+    client.request = (async () => {
+      throw new Error('Throttled');
+    }) as typeof client.request;
+    const connector = createShopifyConnector({ client });
+
+    await expect(
+      connector.createListing!(ctx(), { sku: CODE, title: 'Booster Box' }),
+    ).rejects.toThrow('Throttled');
+  });
+});
+
+describe('enumerating carries the hub code separately from the SKU', () => {
+  it('reports hubSku from the metafield and keeps the seller SKU as sku', async () => {
+    const { client } = mockClient({
+      enumerate: {
+        productVariants: {
+          pageInfo: { hasNextPage: false },
+          nodes: [
+            {
+              id: 'gid://shopify/ProductVariant/1',
+              displayName: 'Booster Box',
+              sku: 'JPCBS00101R',
+              hubCode: { value: 'tcgcsv:704143:SEALED:NORMAL:EN' },
+            },
+          ],
+        },
+      },
+    });
+    const connector = createShopifyConnector({ client });
+
+    const page = await connector.enumerateListings!(ctx(), {});
+
+    expect(page.listings[0]).toMatchObject({
+      sku: 'JPCBS00101R',
+      hubSku: 'tcgcsv:704143:SEALED:NORMAL:EN',
+    });
+  });
 });

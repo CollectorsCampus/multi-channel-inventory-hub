@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeSkuCode, isSkuCode, parseSkuCode, type SkuCode } from './sku-code';
+import { encodeSkuCode, hubCodeOf, isSkuCode, parseSkuCode, type SkuCode } from './sku-code';
 
 const NM: SkuCode = {
   sourceKey: 'tcgcsv',
@@ -125,5 +125,23 @@ describe('parseSkuCode', () => {
     // Most listings have no SKU at all; that is not an error.
     expect(parseSkuCode(undefined)).toBeUndefined();
     expect(parseSkuCode(null)).toBeUndefined();
+  });
+});
+
+describe('hubCodeOf', () => {
+  const code = 'tcgcsv:704143:SEALED:NORMAL:EN';
+
+  it('prefers a code kept outside the SKU field', () => {
+    expect(hubCodeOf({ hubSku: code, sku: 'JPCBS00101R' })).toBe(code);
+  });
+
+  it('reads the SKU field for a channel that stamps it there', () => {
+    expect(hubCodeOf({ sku: code })).toBe(code);
+  });
+
+  it('never mistakes a seller or manufacturer code for one of ours', () => {
+    expect(hubCodeOf({ sku: 'JPCBS00101R' })).toBeUndefined();
+    expect(hubCodeOf({ hubSku: 'not-a-code', sku: 'JPCBS00101R' })).toBeUndefined();
+    expect(hubCodeOf({})).toBeUndefined();
   });
 });

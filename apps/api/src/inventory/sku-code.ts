@@ -159,6 +159,23 @@ export function parseSkuCode(value: string | undefined | null): SkuCode | undefi
   return { sourceKey, sourceId, condition, printing, language };
 }
 
+/**
+ * The hub code a listing carries, wherever the channel keeps it.
+ *
+ * `hubSku` first (a channel that stores the code outside its SKU field), then
+ * `sku` (a channel that stamps the SKU field itself, and any listing not yet
+ * moved). Only a value that parses counts, so a manufacturer code in `sku` is
+ * never mistaken for one of ours.
+ */
+export function hubCodeOf(listing: {
+  sku?: string | null;
+  hubSku?: string | null;
+}): string | undefined {
+  if (parseSkuCode(listing.hubSku)) return listing.hubSku!;
+  if (parseSkuCode(listing.sku)) return listing.sku!;
+  return undefined;
+}
+
 /** True when `value` is a code this hub could have written. */
 export function isSkuCode(value: string | undefined | null): boolean {
   return parseSkuCode(value) !== undefined;

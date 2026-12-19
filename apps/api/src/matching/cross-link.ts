@@ -16,7 +16,7 @@
  * then refuse the second, or worse, link the wrong one first.
  */
 import type { ChannelListing } from '@hub/connector-sdk';
-import { parseSkuCode } from '../inventory/sku-code';
+import { hubCodeOf, parseSkuCode } from '../inventory/sku-code';
 import { scoreCandidates, type MatchCandidate, type MatchTarget } from './propose';
 
 const CONFIDENCE_RANK = { certain: 0, probable: 1, possible: 2 } as const;
@@ -65,7 +65,7 @@ export function crossLink(
   for (const listing of listings) {
     if (alreadyLinked.has(listing.externalListingId)) continue;
 
-    const code = parseSkuCode(listing.sku);
+    const code = parseSkuCode(hubCodeOf(listing));
     const candidates = scoreCandidates(listing, targets).filter((candidate) => {
       // A hub code names one SKU of a product. The product id alone would tie
       // the Near Mint and the Damaged copy; the code says which, so use it.

@@ -228,7 +228,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
         throw new Error('Refusing to create a Shopify listing with no title.');
       }
 
-      const existing = await findVariantBySku(ctx, sku);
+      const existing = await findVariantByHubCode(ctx, sku);
       if (existing) {
         return { externalListingId: existing, createdProduct: false, alreadyExisted: true };
       }
@@ -270,22 +270,25 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
     },
 
     /**
-     * Write the hub's identifier into the variant's SKU field.
+     * Write the hub's identifier onto the variant — into the `inventory_hub.code`
+     * metafield, **not** the SKU field.
      *
-     * Shopify keeps a variant's SKU on its **inventory item**, not on the variant
-     * itself, so this goes through `productVariantsBulkUpdate` with
-     * `inventoryItem: { sku }` — the same mutation the price write already uses,
-     * and the same `write_products` scope the connector already asks for.
+     * The SKU field is the seller's, and for a TCG store it is where the
+     * manufacturer's item code belongs; the hub's own code used to occupy it.
+     * The metafield is an `id`-type field, which Shopify keeps unique across the
+     * shop and which `productVariantByIdentifier` can look up exactly. It goes
+     * through `productVariantsBulkUpdate` — the mutation the price write already
+     * uses, under the same `write_products` scope. The definition itself is
+     * created once per store (see `hubCodeDefinitionInput`).
      *
      * Verbatim, with no normalising: the matcher's `certain` path is an equality
      * test against this value, and a connector that tidied it would quietly turn
      * tomorrow's exact match back into a name guess.
      */
     async updateListingSku(ctx: Ctx, req: UpdateListingSkuRequest): Promise<void> {
-      const sku = req.sku.trim();
-      if (!sku) {
-        // Blanking a seller's SKU is not something the core ever means to ask
-        // for, and Shopify would accept it.
+      const code = req.sku.trim();
+      if (!code) {
+        // An empty code would identify nothing, and Shopify would accept it.
         throw new Error('Refusing to write an empty SKU.');
       }
 
@@ -295,10 +298,10 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
         productVariantsBulkUpdate: { userErrors: Array<{ field?: string[]; message: string }> };
       }>(ctx, SET_SKU_MUTATION, {
         productId,
-        variants: [{ id: req.externalListingId, inventoryItem: { sku } }],
+        variants: [{ id: req.externalListingId, metafields: [hubCodeMetafield(code)] }],
       });
 
-      throwOnUserErrors(data.productVariantsBulkUpdate?.userErrors, 'Setting SKU');
+      throwOnUserErrors(data.productVariantsBulkUpdate?.userErrors, 'Setting hub code');
     },
 
     /**
@@ -771,6 +774,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
         };
 
         if (node.sku) listing.sku = node.sku;
+        if (node.hubCode?.value) listing.hubSku = node.hubCode.value;
         if (node.barcode) listing.barcode = node.barcode;
 
         if (node.price) {
@@ -1121,6 +1125,30 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
    * `sku:tcgcsv:704143:SEALED:NORMAL:EN` parses as a field named `tcgcsv` and
    * matches nothing, which would read as "not there" and duplicate the product.
    */
+  async function findVariantByHubCode(ctx: Ctx, code: string): Promise<string | undefined> {
+    // The exact lookup on the unique metafield. Absent the definition Shopify
+    // refuses the query outright, which is a store that has not been set up for
+    // this yet — not a reason to fail creation, so fall through to the old
+    // check, which still finds listings stamped before the move.
+    try {
+      const found = await client.request<{
+        productVariantByIdentifier?: { id?: string } | null;
+      }>(ctx, FIND_VARIANT_BY_HUB_CODE_QUERY, {
+        namespace: HUB_CODE_NAMESPACE,
+        key: HUB_CODE_KEY,
+        value: code,
+      });
+      const id = found.productVariantByIdentifier?.id;
+      if (id) return id;
+    } catch (error) {
+      if (!/metafield definition/i.test(error instanceof Error ? error.message : '')) {
+        throw error;
+      }
+    }
+
+    return findVariantBySku(ctx, code);
+  }
+
   async function findVariantBySku(ctx: Ctx, sku: string): Promise<string | undefined> {
     const data = await client.request<{
       productVariants: { nodes: Array<{ id?: string; sku?: string | null }> };
@@ -1240,7 +1268,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
     sku: string,
   ): Promise<string> {
     const variant: Record<string, unknown> = {
-      inventoryItem: { sku, tracked: true },
+      inventoryItem: { tracked: true },
     };
 
     if (req.price !== undefined) variant.price = centsToPrice(req.price);
@@ -1249,8 +1277,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
     }
     if (req.imageUrl) variant.mediaSrc = [req.imageUrl];
 
-    const variantMetafields = metafieldsFor(req, 'variant');
-    if (variantMetafields) variant.metafields = variantMetafields;
+    variant.metafields = [...(metafieldsFor(req, 'variant') ?? []), hubCodeMetafield(sku)];
 
     const data = await client.request<{
       productVariantsBulkCreate: {
@@ -1284,12 +1311,11 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
   ): Promise<string> {
     const variant: Record<string, unknown> = {
       id: variantId,
-      inventoryItem: { sku, tracked: true },
+      inventoryItem: { tracked: true },
     };
     if (req.price !== undefined) variant.price = centsToPrice(req.price);
 
-    const variantMetafields = metafieldsFor(req, 'variant');
-    if (variantMetafields) variant.metafields = variantMetafields;
+    variant.metafields = [...(metafieldsFor(req, 'variant') ?? []), hubCodeMetafield(sku)];
 
     const data = await client.request<{
       productVariantsBulkUpdate: { userErrors: Array<{ field?: string[]; message: string }> };
@@ -1520,6 +1546,36 @@ function escapeSearchValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
+/** Where the hub's own code lives on a Shopify variant. */
+export const HUB_CODE_NAMESPACE = 'inventory_hub';
+export const HUB_CODE_KEY = 'code';
+
+/**
+ * The `id`-type definition that makes the hub code unique and exactly
+ * lookup-able (`productVariantByIdentifier` requires type `id`). A store-level
+ * write, made once, deliberately not by the connector on its own: it changes
+ * the shop, so the operator or a reviewed script does it.
+ */
+export function hubCodeDefinitionInput(): Record<string, unknown> {
+  return {
+    name: 'Inventory hub code',
+    namespace: HUB_CODE_NAMESPACE,
+    key: HUB_CODE_KEY,
+    description: 'The Multi-Channel Inventory Hub identifier for this variant.',
+    type: 'id',
+    ownerType: 'PRODUCTVARIANT',
+  };
+}
+
+function hubCodeMetafield(code: string): {
+  namespace: string;
+  key: string;
+  type: string;
+  value: string;
+} {
+  return { namespace: HUB_CODE_NAMESPACE, key: HUB_CODE_KEY, type: 'id', value: code };
+}
+
 function requireListing(externalListingId: string | null): void {
   if (!externalListingId) {
     throw new Error('This allocation has no Shopify variant id yet.');
@@ -1631,6 +1687,7 @@ interface EnumeratedVariantNode {
   title?: string;
   displayName?: string;
   sku?: string;
+  hubCode?: { value?: string } | null;
   barcode?: string;
   price?: string;
   legacyResourceId?: string;
@@ -1649,6 +1706,9 @@ const ENUMERATE_LISTINGS_QUERY = /* GraphQL */ `
         title
         displayName
         sku
+        hubCode: metafield(namespace: "inventory_hub", key: "code") {
+          value
+        }
         barcode
         price
         legacyResourceId
@@ -1810,6 +1870,16 @@ const METAOBJECT_ENTRIES_QUERY = /* GraphQL */ `
         id
         displayName
       }
+    }
+  }
+`;
+
+const FIND_VARIANT_BY_HUB_CODE_QUERY = /* GraphQL */ `
+  query FindVariantByHubCode($namespace: String!, $key: String!, $value: String!) {
+    productVariantByIdentifier(
+      identifier: { customId: { namespace: $namespace, key: $key, value: $value } }
+    ) {
+      id
     }
   }
 `;

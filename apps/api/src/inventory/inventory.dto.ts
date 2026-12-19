@@ -110,6 +110,23 @@ export class ListInventoryQueryDto {
 
   @ApiPropertyOptional({
     description:
+      'Only items with a listing linked on this channel — an allocation carrying a listing id.',
+  })
+  @IsOptional()
+  @IsString()
+  linkedChannelInstanceId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Only items with no listing linked on this channel. An allocation with no listing id ' +
+      'counts as not linked. Combine with linkedChannelInstanceId for "on one, not the other".',
+  })
+  @IsOptional()
+  @IsString()
+  notLinkedChannelInstanceId?: string;
+
+  @ApiPropertyOptional({
+    description:
       'Only items physically held (quantityOnHand > 0). Greater than, not non-zero: a channel ' +
       'may report a negative available quantity for oversold stock and the hub passes it ' +
       'through, so "in stock" must not include minus five.',

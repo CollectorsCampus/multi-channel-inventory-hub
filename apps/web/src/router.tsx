@@ -43,6 +43,13 @@ export interface InventorySearch {
   set?: string;
   /** A channel the item is allocated to, or the sentinel below for "none". */
   channel?: string;
+  /**
+   * A channel the item has a *linked listing* on, and one it has not — the two
+   * together answer "on Shopify but not on TCGPlayer". Separate from `channel`,
+   * which means "has any allocation there".
+   */
+  linked?: string;
+  notLinked?: string;
   /** Only what is physically held. Part of what the table shows, so it lives in the URL. */
   inStock?: boolean;
   page?: number;
@@ -129,6 +136,8 @@ const indexRoute = createRoute({
           ? raw.set
           : undefined,
       channel: typeof raw.channel === 'string' && raw.channel ? raw.channel : undefined,
+      linked: typeof raw.linked === 'string' && raw.linked ? raw.linked : undefined,
+      notLinked: typeof raw.notLinked === 'string' && raw.notLinked ? raw.notLinked : undefined,
       // Only `true` survives. Anything else — absent, "false", a stray string —
       // means the filter is off, so a malformed URL shows everything rather
       // than hiding rows for a reason nobody can see.

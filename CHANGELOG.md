@@ -5,6 +5,16 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Filter the inventory by what is linked where.** Two new dropdowns on the inventory page,
+  "Linked on" and "Not linked on", answer questions like "what is on Shopify but not on
+  TCGPlayer?". "Linked" means an allocation carrying a listing id — a real listing the hub
+  drives — so a row intake left behind does not count as being on a channel. The existing
+  "channel" filter is unchanged and still means "has any allocation there". The API takes
+  `linkedChannelInstanceId` and `notLinkedChannelInstanceId` on `GET /inventory`, which combine
+  with each other and with every other filter.
+
 ## [0.16.5] — 2026-12-18
 
 The manual-link panel finds items by a loosely typed game, and by TCGPlayer id.

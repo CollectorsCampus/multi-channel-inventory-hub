@@ -464,6 +464,85 @@ describeDb('InventoryService', () => {
     });
   });
 
+  /**
+   * "Linked" means an allocation carrying a listing id — a real listing the hub
+   * drives — not merely a row on the channel. Intake leaves unlinked rows
+   * behind, and counting them would answer "is it on Shopify?" with yes for
+   * something no one can buy.
+   */
+  describe('linked-channel filters', () => {
+    async function allocate(itemId: string, channelId: string, externalListingId?: string) {
+      await service.upsertAllocation(itemId, {
+        channelInstanceId: channelId,
+        mode: 'pooled',
+        maxQuantity: null,
+        ...(externalListingId ? { externalListingId } : {}),
+      });
+    }
+
+    it('finds what is linked on one channel but not on the other', async () => {
+      const shopify = await seedChannel('Shopify');
+      const tcg = await seedChannel('TCGPlayer');
+
+      const onlyShopify = await seedItem(1);
+      await allocate(onlyShopify.id, shopify.id, 'gid://shopify/ProductVariant/1');
+
+      const both = await seedItem(1);
+      await allocate(both.id, shopify.id, 'gid://shopify/ProductVariant/2');
+      await allocate(both.id, tcg.id, '999');
+
+      const unlinkedShopify = await seedItem(1);
+      await allocate(unlinkedShopify.id, shopify.id);
+
+      await seedItem(1); // on nothing
+
+      const result = await service.listInventory({
+        linkedChannelInstanceId: shopify.id,
+        notLinkedChannelInstanceId: tcg.id,
+      });
+
+      expect(result.items.map((row) => row.inventoryItemId)).toEqual([onlyShopify.id]);
+      expect(result.total).toBe(1);
+    });
+
+    it('does not count an allocation with no listing id as linked', async () => {
+      const shopify = await seedChannel('Shopify');
+      const item = await seedItem(1);
+      await allocate(item.id, shopify.id);
+
+      expect((await service.listInventory({ linkedChannelInstanceId: shopify.id })).total).toBe(0);
+      // ...and so it is "not linked" there, though the plain channel filter still sees it.
+      expect((await service.listInventory({ notLinkedChannelInstanceId: shopify.id })).total).toBe(
+        1,
+      );
+      expect((await service.listInventory({ channelInstanceId: shopify.id })).total).toBe(1);
+    });
+
+    it('treats a listing linked on the channel to be excluded as excluded', async () => {
+      const tcg = await seedChannel('TCGPlayer');
+      const linked = await seedItem(1);
+      await allocate(linked.id, tcg.id, '123');
+      const other = await seedItem(1);
+
+      const result = await service.listInventory({ notLinkedChannelInstanceId: tcg.id });
+      expect(result.items.map((row) => row.inventoryItemId)).toEqual([other.id]);
+    });
+
+    it('narrows together with the other filters instead of replacing them', async () => {
+      const shopify = await seedChannel('Shopify');
+      const stocked = await seedItem(2);
+      const empty = await seedItem(0);
+      await allocate(stocked.id, shopify.id, 'gid://shopify/ProductVariant/3');
+      await allocate(empty.id, shopify.id, 'gid://shopify/ProductVariant/4');
+
+      const result = await service.listInventory({
+        linkedChannelInstanceId: shopify.id,
+        inStock: true,
+      });
+      expect(result.items.map((row) => row.inventoryItemId)).toEqual([stocked.id]);
+    });
+  });
+
   describe('item detail market prices', () => {
     /**
      * Scoped to the SKU's printing: the sweep stores per-printing rows, and a

@@ -778,6 +778,14 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
         // would invite the operator to link stock to something no one can buy.
         if (node.product?.status) listing.active = node.product.status === 'ACTIVE';
 
+        // The admin page for this variant, from ids this page already read — no
+        // extra request per listing. Both numeric ids or nothing: a half-built
+        // path would land somewhere other than the item.
+        const shopDomain = String(ctx.config.shopDomain ?? '').trim();
+        if (shopDomain && node.product?.legacyResourceId && node.legacyResourceId) {
+          listing.adminUrl = `https://${shopDomain}/admin/products/${node.product.legacyResourceId}/variants/${node.legacyResourceId}`;
+        }
+
         listings.push(listing);
       }
 
@@ -1620,7 +1628,8 @@ interface EnumeratedVariantNode {
   sku?: string;
   barcode?: string;
   price?: string;
-  product?: { title?: string; status?: string };
+  legacyResourceId?: string;
+  product?: { title?: string; status?: string; legacyResourceId?: string };
 }
 
 const ENUMERATE_LISTINGS_QUERY = /* GraphQL */ `
@@ -1637,9 +1646,11 @@ const ENUMERATE_LISTINGS_QUERY = /* GraphQL */ `
         sku
         barcode
         price
+        legacyResourceId
         product {
           title
           status
+          legacyResourceId
         }
       }
     }

@@ -67,9 +67,23 @@ describe('splitUnlinked', () => {
 
   it('keeps what the channel reported about each listing', () => {
     const [row] = splitUnlinked(
-      [L('a', 'Alpha', { price: 499, currency: 'USD', active: false, barcode: '1234' })],
+      [
+        L('a', 'Alpha', {
+          price: 499,
+          currency: 'USD',
+          active: false,
+          barcode: '1234',
+          adminUrl: 'https://shop.example/admin/products/1/variants/2',
+        }),
+      ],
       new Set(),
     ).unlinked;
-    expect(row).toMatchObject({ price: 499, currency: 'USD', active: false, barcode: '1234' });
+    expect(row).toMatchObject({
+      price: 499,
+      currency: 'USD',
+      active: false,
+      barcode: '1234',
+      adminUrl: 'https://shop.example/admin/products/1/variants/2',
+    });
   });
 });

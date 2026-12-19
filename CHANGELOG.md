@@ -5,15 +5,19 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **The Unlinked page opens its links in a new tab.** "Link →" now opens the manual-link panel in
+  a new tab, so the list you are working down — and the scan that produced it — is still there
+  when you come back.
+
 ### Added
 
-- **Filter the inventory by what is linked where.** Two new dropdowns on the inventory page,
-  "Linked on" and "Not linked on", answer questions like "what is on Shopify but not on
-  TCGPlayer?". "Linked" means an allocation carrying a listing id — a real listing the hub
-  drives — so a row intake left behind does not count as being on a channel. The existing
-  "channel" filter is unchanged and still means "has any allocation there". The API takes
-  `linkedChannelInstanceId` and `notLinkedChannelInstanceId` on `GET /inventory`, which combine
-  with each other and with every other filter.
+- **Each unlinked listing links to its page in the Shopify admin.** The product name is now a link
+  (marked ↗, new tab) straight to that variant in the admin. It is built during the scan from ids
+  the enumeration already reads, so it costs no extra Shopify request per row. `ChannelListing`
+  gained an optional `adminUrl`; a connector that cannot form one omits it and the name stays
+  plain text. No new scope — `read_products` already covers it.
 
 ## [0.16.5] — 2026-12-18
 

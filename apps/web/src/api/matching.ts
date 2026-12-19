@@ -380,6 +380,8 @@ export interface UnlinkedListing {
   active?: boolean;
   /** The seller SKU is a code this hub wrote, so a link existed once. */
   hubCode: boolean;
+  /** Where the platform's own admin shows this listing, when the channel can say. */
+  adminUrl?: string;
 }
 
 export interface UnlinkedReport {

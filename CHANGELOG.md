@@ -5,6 +5,20 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **The Unlinked page opens its links in a new tab.** "Link →" now opens the manual-link panel in
+  a new tab, so the list you are working down — and the scan that produced it — is still there
+  when you come back.
+
+### Added
+
+- **Each unlinked listing links to its page in the Shopify admin.** The product name is now a link
+  (marked ↗, new tab) straight to that variant in the admin. It is built during the scan from ids
+  the enumeration already reads, so it costs no extra Shopify request per row. `ChannelListing`
+  gained an optional `adminUrl`; a connector that cannot form one omits it and the name stays
+  plain text. No new scope — `read_products` already covers it.
+
 ## [0.16.5] — 2026-12-18
 
 The manual-link panel finds items by a loosely typed game, and by TCGPlayer id.

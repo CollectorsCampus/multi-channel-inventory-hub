@@ -1,6 +1,6 @@
 {
   "name": "@hub/catalog-cardtrader",
-  "version": "0.16.4",
+  "version": "0.16.5",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "main": "./dist/index.js",

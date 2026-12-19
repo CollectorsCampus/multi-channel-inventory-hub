@@ -5,6 +5,12 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.5] — 2026-12-18
+
+The manual-link panel finds items by a loosely typed game, and by TCGPlayer id.
+
+**No schema migration** — a drop-in on 0.16.4.
+
 ### Fixed
 
 - **The manual-link panel found nothing when a game was typed the way it is spoken.** The game box

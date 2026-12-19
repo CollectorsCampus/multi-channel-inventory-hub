@@ -195,6 +195,8 @@ function mockClient(overrides: Record<string, unknown> = {}) {
         return (overrides.listingUrl ?? {
           node: {
             displayName: 'Pikachu ex - Near Mint',
+            barcode: '820650861234',
+            sku: 'PKU12345',
             product: {
               id: PRODUCT,
               legacyResourceId: '333',
@@ -1994,7 +1996,26 @@ describe('resolving a listing url', () => {
       url: 'https://www.example-store.com/products/pikachu-ex',
       adminUrl: 'https://test-store.myshopify.com/admin/products/333',
       title: 'Pikachu ex - Near Mint',
+      barcode: '820650861234',
+      sku: 'PKU12345',
     });
+  });
+
+  it('omits barcode and sku when the variant has none, rather than reporting empty strings', async () => {
+    const { client } = mockClient({
+      listingUrl: {
+        node: {
+          barcode: '',
+          sku: null,
+          product: { id: PRODUCT, legacyResourceId: '333', onlineStoreUrl: null },
+        },
+      },
+    });
+    const connector = createShopifyConnector({ client });
+
+    const result = await connector.listingUrl!(ctx(), { externalListingId: VARIANT });
+    expect('barcode' in result).toBe(false);
+    expect('sku' in result).toBe(false);
   });
 
   /**

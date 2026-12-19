@@ -5,6 +5,16 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **The item page links to the TCGPlayer seller page.** A "TCGplayer seller" link beside the
+  public one, to `store.tcgplayer.com/admin/product/manage/<product id>`.
+- **The item page shows the store's barcode and seller SKU.** Read live from each linked listing,
+  as the store links beside them already are, so there is no extra request and no stored copy to go
+  stale. The seller SKU is shown only when it is the seller's own code — often the manufacturer's
+  item code on sealed product — and is dropped where the field holds a code this hub wrote.
+  `ListingUrlResult` gained optional `barcode` and `sku`.
+
 ## [0.16.5] — 2026-12-18
 
 The manual-link panel finds items by a loosely typed game, and by TCGPlayer id.

@@ -28,6 +28,20 @@ const TEMPLATES: ReadonlyArray<{ source: string; label: string; url: (id: string
     label: 'TCGplayer',
     url: (id) => `https://www.tcgplayer.com/product/${encodeURIComponent(id)}`,
   },
+  // The seller's management page for the same product. It sits behind the
+  // seller login, so it cannot be verified anonymously like the others — the
+  // URL shape is the one TCGPlayer's own seller admin uses. Same id space, so
+  // tcgplayer and tcgcsv collapse to one link here too.
+  {
+    source: 'tcgplayer',
+    label: 'TCGplayer seller',
+    url: (id) => `https://store.tcgplayer.com/admin/product/manage/${encodeURIComponent(id)}`,
+  },
+  {
+    source: 'tcgcsv',
+    label: 'TCGplayer seller',
+    url: (id) => `https://store.tcgplayer.com/admin/product/manage/${encodeURIComponent(id)}`,
+  },
   {
     source: 'scryfall',
     label: 'Scryfall',

@@ -158,6 +158,10 @@ export interface ListingUrl {
   adminUrl?: string;
   /** The listing's title in the platform's own spelling, when it can say. */
   title?: string;
+  /** The barcode the platform holds on the listing, when it says. */
+  barcode?: string;
+  /** The seller's own code on the listing. Absent where it is a code this hub wrote. */
+  sku?: string;
 }
 
 /**

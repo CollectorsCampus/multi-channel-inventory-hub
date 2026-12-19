@@ -11,6 +11,10 @@ describe('externalLinks', () => {
       }),
     ).toEqual([
       { label: 'TCGplayer', url: 'https://www.tcgplayer.com/product/656259' },
+      {
+        label: 'TCGplayer seller',
+        url: 'https://store.tcgplayer.com/admin/product/manage/656259',
+      },
       { label: 'Scryfall', url: 'https://scryfall.com/card/e3285e6b-3e79-4d7c-bf96-d920f973b122' },
       { label: 'CardTrader', url: 'https://www.cardtrader.com/en/cards/57957' },
     ]);
@@ -22,13 +26,18 @@ describe('externalLinks', () => {
    */
   it('collapses tcgplayer and tcgcsv into one link', () => {
     const links = externalLinks({ tcgplayer: '656259', tcgcsv: '656259' });
-    expect(links).toHaveLength(1);
+    // One public page and one seller page, not two of each.
+    expect(links.map((l) => l.label)).toEqual(['TCGplayer', 'TCGplayer seller']);
     expect(links[0]!.url).toBe('https://www.tcgplayer.com/product/656259');
   });
 
   it('links a tcgcsv-only item to TCGplayer, since the ids are theirs', () => {
     expect(externalLinks({ tcgcsv: '593559' })).toEqual([
       { label: 'TCGplayer', url: 'https://www.tcgplayer.com/product/593559' },
+      {
+        label: 'TCGplayer seller',
+        url: 'https://store.tcgplayer.com/admin/product/manage/593559',
+      },
     ]);
   });
 

@@ -143,6 +143,19 @@ export interface ListingUrlResult {
    * because not every platform can answer it in the same read.
    */
   title?: string;
+  /**
+   * The barcode (UPC/EAN/GTIN) the platform holds on this listing, when it
+   * says. Evidence for a human reading the page, not identity: sellers type
+   * these by hand and the same code can sit on unrelated listings.
+   */
+  barcode?: string;
+  /**
+   * The seller's own code on this listing, verbatim. The core drops it when it
+   * is a code this hub wrote, which tells a reader nothing they did not
+   * already have — what is left is whatever the seller put there, often the
+   * manufacturer's item code.
+   */
+  sku?: string;
 }
 
 /**

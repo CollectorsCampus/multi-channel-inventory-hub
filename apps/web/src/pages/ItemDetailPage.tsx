@@ -101,6 +101,9 @@ function ItemIdentity({ item }: { item: InventoryItemDetail }) {
             ))}
           </p>
         )}
+        {linked.map((allocation) => (
+          <ListingFacts key={allocation.id} allocation={allocation} />
+        ))}
         {externals.length > 0 && (
           <p className="field-hint">
             {externals.map(([source, id]) => (
@@ -143,6 +146,41 @@ function StoreLink({ allocation }: { allocation: Allocation }) {
         </a>
       )}
     </>
+  );
+}
+
+/**
+ * What the store holds on a linked listing that the catalogue does not: its
+ * barcode, and the seller's own code.
+ *
+ * Read from the channel, like the links beside it, and shown as evidence rather
+ * than identity — sellers type both by hand, and a barcode can sit on unrelated
+ * listings. The seller code is whatever the seller put there, which for sealed
+ * product is often the manufacturer's item code; where the hub has stamped the
+ * field with its own code the server drops it, since that adds nothing. Shares
+ * the query with `StoreLink`, so it costs no extra request. Nothing is shown
+ * where the channel has nothing to say.
+ */
+function ListingFacts({ allocation }: { allocation: Allocation }) {
+  const link = useListingUrl(allocation.channelInstanceId, allocation.externalListingId, true);
+  const { barcode, sku } = link.data ?? {};
+
+  if (!barcode && !sku) return null;
+
+  return (
+    <p className="field-hint">
+      {barcode && (
+        <span>
+          barcode <code>{barcode}</code>{' '}
+        </span>
+      )}
+      {sku && (
+        <span>
+          seller SKU <code>{sku}</code>{' '}
+        </span>
+      )}
+      <span className="muted">(from the store listing)</span>
+    </p>
   );
 }
 

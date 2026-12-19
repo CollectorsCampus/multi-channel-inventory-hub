@@ -419,6 +419,8 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       const data = await client.request<{
         node: {
           displayName?: string;
+          barcode?: string | null;
+          sku?: string | null;
           product?: { id?: string; legacyResourceId?: string; onlineStoreUrl?: string | null };
         } | null;
       }>(ctx, LISTING_URL_QUERY, { id: req.externalListingId });
@@ -442,6 +444,9 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       if (data.node?.displayName) {
         result.title = data.node.displayName;
       }
+      // Verbatim, and only when present — an empty string would read as a value.
+      if (data.node?.barcode) result.barcode = data.node.barcode;
+      if (data.node?.sku) result.sku = data.node.sku;
       return result;
     },
 
@@ -1944,6 +1949,8 @@ const LISTING_URL_QUERY = /* GraphQL */ `
     node(id: $id) {
       ... on ProductVariant {
         displayName
+        barcode
+        sku
         product {
           id
           legacyResourceId

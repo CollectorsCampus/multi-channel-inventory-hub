@@ -15,6 +15,7 @@ import { MinIntervalLimiter, intervalFor } from '../catalog/rate-limiter';
 import { InventoryService } from '../inventory/inventory.service';
 import { IntakeService, type IntakeRequest, type IntakeResult } from '../inventory/intake.service';
 import { encodeSkuCode, HUB_SOURCE_KEY } from '../inventory/sku-code';
+import { withoutHubCode } from './listing-url';
 import {
   applyListingDefaults,
   itemKind,
@@ -289,7 +290,7 @@ export class ListingCreationService {
       throw new BadRequestException('externalListingId is required.');
     }
 
-    return connector.listingUrl!(ctx, { externalListingId: id });
+    return withoutHubCode(await connector.listingUrl!(ctx, { externalListingId: id }));
   }
 
   /**

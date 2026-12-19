@@ -5,6 +5,45 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.6] — 2026-12-19
+
+The Unlinked page gets new-tab and admin links, the inventory page can ask "on Shopify but not on
+TCGPlayer", and the item page shows more about the store listing.
+
+**No schema migration** — a drop-in on 0.16.5.
+
+### Added
+
+- **Filter the inventory by what is linked where.** Two new dropdowns on the inventory page,
+  "Linked on" and "Not linked on", answer questions like "what is on Shopify but not on
+  TCGPlayer?". "Linked" means an allocation carrying a listing id — a real listing the hub
+  drives — so a row intake left behind does not count as being on a channel. The existing
+  "channel" filter is unchanged and still means "has any allocation there". The API takes
+  `linkedChannelInstanceId` and `notLinkedChannelInstanceId` on `GET /inventory`, which combine
+  with each other and with every other filter.
+- **Each unlinked listing links to its page in the Shopify admin.** The product name is now a link
+  (marked ↗, new tab) straight to that variant in the admin. It is built during the scan from ids
+  the enumeration already reads, so it costs no extra Shopify request per row. `ChannelListing`
+  gained an optional `adminUrl`; a connector that cannot form one omits it and the name stays
+  plain text. No new scope — `read_products` already covers it.
+- **The item page links to the TCGPlayer seller page.** A "TCGplayer seller" link beside the
+  public one, to `store.tcgplayer.com/admin/product/manage/<product id>`.
+- **The item page shows the store's barcode and seller SKU.** Read live from each linked listing,
+  as the store links beside them already are, so there is no extra request and no stored copy to go
+  stale. The seller SKU is shown only when it is the seller's own code — often the manufacturer's
+  item code on sealed product — and is dropped where the field holds a code this hub wrote.
+  `ListingUrlResult` gained optional `barcode` and `sku`.
+
+### Changed
+
+- **The Unlinked page opens its links in a new tab.** "Link →" now opens the manual-link panel in
+  a new tab, so the list you are working down — and the scan that produced it — is still there
+  when you come back.
+- **Linking a match defaults the condition to Sealed**, not Near Mint, in both the manual-link
+  panel and the review list. A condition read from a listing's title still wins in the review list;
+  the default applies only where the title said nothing, and that row still warns that it implied
+  no condition.
+
 ### Changed
 
 - **The Unlinked page opens its links in a new tab.** "Link →" now opens the manual-link panel in

@@ -5,6 +5,18 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **Shopify: the hub's code moves out of the SKU field and into a variant metafield**
+  (`inventory_hub.code`, type `id`). The SKU field is the seller's, and for a TCG store it is where
+  the manufacturer's item code belongs. The metafield is unique across the shop and
+  `productVariantByIdentifier` looks it up exactly, so creation stays idempotent. Listings stamped
+  before the move are still found (the SKU search remains as a fallback), and the matcher, the
+  cross-channel linker and the Unlinked page read the code from either place via the new
+  `ChannelListing.hubSku`. **The store needs the metafield definition created once** before new
+  listings are stamped; until then creation falls back to the old SKU check. Nothing moves
+  existing listings by itself — that is a separate, reviewed step.
+
 ## [0.16.6] — 2026-12-19
 
 The Unlinked page gets new-tab and admin links, the inventory page can ask "on Shopify but not on

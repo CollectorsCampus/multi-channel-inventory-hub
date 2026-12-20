@@ -1,6 +1,6 @@
 import { parseCondition, toPrinting } from '@hub/connector-tcgplayer';
 import type { ChannelListing } from '@hub/connector-sdk';
-import { parseSkuCode, type SkuCode } from '../inventory/sku-code';
+import { hubCodeOf, parseSkuCode, type SkuCode } from '../inventory/sku-code';
 
 /**
  * Proposing links between a channel's existing listings and the catalogue.
@@ -234,7 +234,7 @@ export function deriveSkuDimensions(
   // than re-deriving them from prose. The title is what a human typed; the code
   // is what we wrote. This holds whether or not the code resolves to a
   // catalogue product — it describes the listing either way.
-  const code = parseSkuCode(listing.sku);
+  const code = parseSkuCode(hubCodeOf(listing));
   if (code) {
     return { condition: code.condition, printing: code.printing, language: code.language };
   }
@@ -265,10 +265,13 @@ export function scoreCandidates(
   const candidates: MatchCandidate[] = [];
 
   const listingBarcode = listing.barcode?.trim();
-  const listingSku = listing.sku?.trim();
+  // The hub's own code wins over a seller code: it is the stronger evidence, and
+  // a channel that keeps it outside the SKU field would otherwise never show it.
+  const effectiveSku = hubCodeOf(listing) ?? listing.sku;
+  const listingSku = effectiveSku?.trim();
   // Parsed once, not per target: it depends only on the listing, and a store
   // page is a hundred listings against several hundred candidates.
-  const listingSkuCode = parseSkuCode(listing.sku);
+  const listingSkuCode = parseSkuCode(effectiveSku);
   const { productName } = splitChannelTitle(listing.title);
   const normalizedName = normalizeTitle(productName);
   const squashedName = squash(productName);

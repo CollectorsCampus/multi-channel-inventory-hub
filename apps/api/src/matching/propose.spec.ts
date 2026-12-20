@@ -162,6 +162,20 @@ describe('evidence ranking', () => {
     expect(best?.detail).toContain('NM / NORMAL / EN');
   });
 
+  it('reads a hub code kept outside the SKU field, leaving the seller SKU free', () => {
+    const [best] = scoreCandidates(
+      listing({
+        sku: 'JPCBS00101R',
+        hubSku: 'tcgcsv:662182:NM:NORMAL:EN',
+        title: 'Something Else Entirely',
+      } as never),
+      [target({ externalIds: { tcgcsv: '662182' } })],
+    );
+
+    expect(best?.reason).toBe('hub-sku');
+    expect(best?.confidence).toBe('certain');
+  });
+
   /**
    * The ordering trap, and the reason `hub-sku` is checked across every
    * namespace before anything else. A code *contains* the bare product id, and

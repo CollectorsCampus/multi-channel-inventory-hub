@@ -1,5 +1,5 @@
 import type { ChannelListing } from '@hub/connector-sdk';
-import { isSkuCode } from '../inventory/sku-code';
+import { hubCodeOf } from '../inventory/sku-code';
 
 /**
  * Which of a channel's listings nothing in the hub points at.
@@ -61,7 +61,7 @@ export function splitUnlinked(
       linked++;
       continue;
     }
-    unlinked.push({ ...listing, hubCode: isSkuCode(listing.sku) });
+    unlinked.push({ ...listing, hubCode: hubCodeOf(listing) !== undefined });
   }
 
   // By title, so a product's variants sit together and the list reads the way

@@ -83,7 +83,11 @@ export interface UpdatePriceRequest extends ListingRef {
 export type DelistRequest = ListingRef;
 
 /**
- * Stamp our identifier onto the channel's seller-SKU field.
+ * Stamp our identifier onto the channel's listing.
+ *
+ * Where it lands is the connector's business: a seller-SKU field on one
+ * platform, a dedicated custom field on another. A connector that keeps it
+ * outside the SKU field reports it back as `ChannelListing.hubSku`.
  *
  * `sku` is opaque to the connector: the core decides what identity to record —
  * today a TCGPlayer product id, so a rebuilt hub can re-derive its links from
@@ -456,6 +460,15 @@ export interface ChannelListing {
 
   /** The seller's own code, where the platform has such a field. */
   sku?: string;
+  /**
+   * The code this hub stamped via `listing.sku`, when the platform keeps it
+   * somewhere other than the seller-SKU field (Shopify: a variant metafield).
+   *
+   * Separate from `sku` so the seller's own field can hold the manufacturer's
+   * item code. A connector that stamps into the SKU field itself simply leaves
+   * this unset and the code arrives as `sku`, which is why readers consult both.
+   */
+  hubSku?: string;
   /** UPC/EAN/GTIN. Present on some sealed product and almost no singles. */
   barcode?: string;
 

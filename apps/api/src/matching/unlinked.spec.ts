@@ -7,6 +7,16 @@ const L = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+describe('splitUnlinked hub codes', () => {
+  it('flags a code kept in hubSku while the SKU holds the manufacturer code', () => {
+    const result = splitUnlinked(
+      [L('a', 'Alpha', { sku: 'JPCBS00101R', hubSku: 'tcgcsv:1:SEALED:NORMAL:EN' })],
+      new Set(),
+    );
+    expect(result.unlinked[0]!.hubCode).toBe(true);
+  });
+});
+
 describe('splitUnlinked', () => {
   it('returns only listings no allocation points at, and counts the rest as linked', () => {
     const result = splitUnlinked(

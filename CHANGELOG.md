@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.7] — 2026-12-19
+
+The hub's code leaves the Shopify SKU field. No migration.
+
 ### Changed
 
 - **Shopify: the hub's code moves out of the SKU field and into a variant metafield**
@@ -15,7 +19,9 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
   cross-channel linker and the Unlinked page read the code from either place via the new
   `ChannelListing.hubSku`. **The store needs the metafield definition created once** before new
   listings are stamped; until then creation falls back to the old SKU check. Nothing moves
-  existing listings by itself — that is a separate, reviewed step.
+  existing listings by itself — that is a separate, reviewed step, and
+  `private/dev/migrate-hub-codes.mjs` (untracked) is that step: it moves a SKU that is a hub code into
+  the metafield and blanks the SKU in the same mutation, and never touches a seller's own SKU.
 
 ## [0.16.6] — 2026-12-19
 

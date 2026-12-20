@@ -1625,8 +1625,20 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#211** is on `main` and released as **v0.16.6** (no migration
-since `channel_exports` in 0.16.0). 0.16.6 adds inventory "Linked on" / "Not linked on"
+None. Everything through **#213** is on `main` and released as **v0.16.7** (no migration
+since `channel_exports` in 0.16.0). 0.16.7 **moves the hub's code out of Shopify's SKU field
+into a variant metafield**, `inventory_hub.code` (type `id`, which Shopify makes unique shop-wide
+and which `productVariantByIdentifier` looks up exactly), so the SKU is the manufacturer's again.
+`ChannelListing.hubSku` carries it; `hubCodeOf()` reads `hubSku` then `sku`, so both styles match
+during a transition. The definition is a store write the connector never makes itself
+(`hubCodeDefinitionInput()` is exported); it was created on the live store 2026-12-19, and the
+`id` type was proven to accept the colon-separated codes. `private/dev/migrate-hub-codes.mjs`
+(untracked) moves a SKU that is a hub code into the metafield and blanks the SKU in the same
+mutation, never touching a seller's own SKU; it writes a backup CSV first and skips what is
+already done. **Production on 0.16.6 still reads and writes the SKU field**, so deploy 0.16.7
+before relying on creation idempotency for migrated variants. Heads-up: Shopify deprecates
+`ProductVariant.barcode` in favour of a `barcodes` connection in newer API versions; the
+connector pins `2026-07`, where it still works. 0.16.6 adds inventory "Linked on" / "Not linked on"
 filters (linked = an allocation with a listing id), admin and new-tab links on the Unlinked
 page, a TCGPlayer seller link and the store's barcode/seller SKU on the item page, and a
 Sealed default when linking; 0.16.5 makes the manual-link panel's game filter match
@@ -1637,7 +1649,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.7 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.8 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy

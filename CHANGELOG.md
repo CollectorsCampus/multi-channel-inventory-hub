@@ -5,6 +5,18 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.8] — 2026-12-20
+
+Dependency refresh only. No migration, no behaviour change.
+
+### Changed
+
+- In-range updates across the workspace: NestJS 11.2.14, bullmq 6.9.0, fastify 5.12.10, nodemailer 10.6.8, jose, `@fastify/cookie`, and the lint and build tooling.
+
+### Security
+
+- Two Dependabot alerts cleared by `pnpm.overrides`, both exact-pinned under Prisma 6's config package: `effect` (ReDoS, fixed in 3.22.1) and `deepmerge-ts` (fixed in 8.0.0). Neither was reachable here. `prisma migrate deploy` was run from an empty database with both overrides.
+
 ## [0.16.7] — 2026-12-19
 
 The hub's code leaves the Shopify SKU field. No migration.

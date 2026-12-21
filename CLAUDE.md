@@ -1625,7 +1625,7 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#213** is on `main` and released as **v0.16.7** (no migration
+None. Everything through **#215** is on `main` and released as **v0.16.8** (no migration
 since `channel_exports` in 0.16.0). 0.16.7 **moves the hub's code out of Shopify's SKU field
 into a variant metafield**, `inventory_hub.code` (type `id`, which Shopify makes unique shop-wide
 and which `productVariantByIdentifier` looks up exactly), so the SKU is the manufacturer's again.
@@ -1649,7 +1649,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.8 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.9 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy

@@ -1635,8 +1635,8 @@ during a transition. The definition is a store write the connector never makes i
 `id` type was proven to accept the colon-separated codes. `private/dev/migrate-hub-codes.mjs`
 (untracked) moves a SKU that is a hub code into the metafield and blanks the SKU in the same
 mutation, never touching a seller's own SKU; it writes a backup CSV first and skips what is
-already done. **Production on 0.16.6 still reads and writes the SKU field**, so deploy 0.16.7
-before relying on creation idempotency for migrated variants. Heads-up: Shopify deprecates
+already done. **Production was updated to 0.16.7 on 2026-12-20**, so it now reads and writes
+the metafield (the full migration had already run, 1,618 variants, 0 failed). Heads-up: Shopify deprecates
 `ProductVariant.barcode` in favour of a `barcodes` connection in newer API versions; the
 connector pins `2026-07`, where it still works. 0.16.6 adds inventory "Linked on" / "Not linked on"
 filters (linked = an allocation with a listing id), admin and new-tab links on the Unlinked
@@ -1754,6 +1754,29 @@ below said were waiting on it — a build tool only, so nothing shipped changed.
   `pnpm.overrides`, scoped so the unrelated 3.x line is left alone (5 overrides now;
   `pnpm check:overrides` knows). **After merging a dependency bump, re-read the open alerts
   a few minutes later** — the rescan is what shows what it introduced.
+
+#### Dependabot, 2026-12-20 — the last two alerts cleared by override
+
+`effect` (#83, ReDoS, fixed 3.22.1) and `deepmerge-ts` (#26, fixed 8.0.0) were the only two
+open, both exact-pinned by `@prisma/config` 6.19.3, so both went in as scoped overrides
+(`effect@3` → `^3.22.1`, `deepmerge-ts@7` → `^8.0.2`; **7 overrides now**). The earlier
+note refused the `deepmerge-ts` one because a major under an exact pin might break
+`prisma migrate deploy` at container start, the worst place to find out. It was tested
+instead of guessed: all 11 migrations applied from empty through the Prisma CLI on both
+overrides, and again with a throwaway `prisma.config.ts` in `packages/db`, which is the
+only path that calls `deepmerge` (the repo ships none, so the image never reaches it).
+Neither advisory was reachable here; this is hygiene, as before.
+
+- **`gh api .../dependabot/alerts` paginates at 30**, newest first. The first read of this
+  pass showed one open alert and missed #26; use `--paginate` before saying "0 open".
+- **Remote branches were swept the same day**: 15 fully merged ones, four Dependabot
+  branches left behind by closed PRs, and `neuroscape-gap` (#155, closed, superseded by
+  #156). Nothing unmerged was lost that a PR does not still hold.
+- In-range bumps: nest 11.2.14, bullmq 6.9.0, fastify 5.12.10, nodemailer 10.6.8, eslint
+  10.17 and others. The raw-SQL lint ban was re-proved with a throwaway file after the
+  eslint bump, as every eslint upgrade requires.
+- **Left alone on purpose** (majors): Nest 12, Prisma 7, `@fastify/static` 11,
+  `@tanstack/react-table` 9, React 19 types, `@types/node` 26.
 
 ### v0.16.0 (2026-12-14) — the export extension, the daily summary, quieter oversells
 

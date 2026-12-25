@@ -1,6 +1,7 @@
 # Inventory Hub — TCGPlayer export extension
 
-Sends two TCGPlayer files to your hub the moment you download them, without a file picker:
+Turns a TCGPlayer in-store pickup order into a Shopify draft order (see [Pickup orders](#pickup-orders)),
+and sends two TCGPlayer files to your hub the moment you download them, without a file picker:
 
 - the **pricing export** (`TCGplayer__MyPricing_….csv`), which the TCGPlayer channel card
   compares against the hub; and
@@ -65,6 +66,38 @@ the file inside the page instead, there is no address to read, and the popup's
 **Send a file…** opens a page where you drop the file you just downloaded. That is still one
 step instead of four.
 
+## Pickup orders
+
+### Set up once
+
+1. In the Shopify Dev Dashboard, add the `write_draft_orders` scope to the hub's app, release
+   a new version, and **install** that version on the store.
+2. In the hub, on the Shopify channel's settings, fill in the two pickup customers (the number
+   at the end of each customer's admin address):
+   - **prepaid** orders, tax-exempt, because TCGPlayer collected the tax;
+   - **pay-in-store** orders, **not** tax-exempt, or the counter sale charges no tax.
+
+### For each order
+
+1. Open the order in TCGPlayer's seller portal and click the extension, then **Make pickup
+   order from this page**.
+2. Check what each line matched. A line that should be a listing but shows as a custom item
+   can be linked in the hub, then **Check again**.
+3. Choose **Paid online** or **Pay in store** — already chosen if you came from the orders
+   list, which is where TCGPlayer shows it — and **Create draft order**.
+
+A prepaid order is completed and marked paid. A pay-in-store one stays a draft until you check
+it out in Shopify POS. If nobody comes, **Cancel** it from _Pickup orders_: that deletes the
+draft and returns the stock.
+
+The sale is recorded when the draft is made, so checking it out later, or sending a pull sheet
+that lists the same order, does not take the stock a second time. A single the hub holds but
+Shopify does not carry gets a new draft listing; anything else unmatched is a custom item.
+
+The extension reads the order number and the products table only, when you click. From the
+orders list it notes each order number and whether the buyer paid. It never reads a name or
+an address.
+
 ## Privacy and TCGPlayer's terms
 
 - The API key, the hub address and any Access service token live in this browser's extension
@@ -76,5 +109,6 @@ step instead of four.
   and packing slips, which carry customers' names and addresses, are never read.**
 - TCGPlayer's API terms prohibit collecting their content by "automated means", naming
   browser plugins and add-ons. This extension downloads nothing on its own — it moves a file
-  you exported by hand — but whether that is acceptable is TCGPlayer's call, not ours. Ask
+  you exported by hand — and pickup orders read the page you have open, when you click. Whether
+  that is acceptable is TCGPlayer's call, not ours. Ask
   seller support if your account matters to you more than the saved clicks.

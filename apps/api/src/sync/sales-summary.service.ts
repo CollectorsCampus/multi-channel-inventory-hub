@@ -108,6 +108,8 @@ export class SalesSummaryService {
       quantity: number;
       oversoldBy: number;
       unlinked: boolean;
+      /** Carried by a pickup order's sale, whose channel may hold no listing id. */
+      inventoryItemId?: string;
     }
 
     const seen = new Set<string>();
@@ -145,6 +147,9 @@ export class SalesSummaryService {
         quantity: sale.quantity,
         oversoldBy,
         unlinked: isSale(body),
+        ...(typeof body?.inventoryItemId === 'string'
+          ? { inventoryItemId: body.inventoryItemId }
+          : {}),
       });
     }
 
@@ -168,10 +173,19 @@ export class SalesSummaryService {
       }
     }
 
+    const held = await this.prisma.inventoryItem.findMany({
+      where: { id: { in: parsed.flatMap((p) => (p.inventoryItemId ? [p.inventoryItemId] : [])) } },
+      select: ITEM_LABEL_SELECT,
+    });
+    const byItem = new Map(
+      held.map((row) => [row.id, { label: labelFromRow(row), onHand: row.quantityOnHand }]),
+    );
+
     const lines: SoldLine[] = parsed.map((p) => {
       const item = p.unlinked
         ? undefined
-        : items.get(`${p.channelInstanceId}:${p.externalListingId}`);
+        : (items.get(`${p.channelInstanceId}:${p.externalListingId}`) ??
+          byItem.get(p.inventoryItemId ?? ''));
       return {
         channel: p.channel,
         // Linked then, unlinked since: the listing id is all there is to name.

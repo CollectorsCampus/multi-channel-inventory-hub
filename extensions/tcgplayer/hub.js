@@ -193,3 +193,18 @@ export async function record(result) {
 export function hubPage(s, path) {
   return `${s.hubUrl}${path}`;
 }
+
+/** Pickup orders: a TCGPlayer in-store order, as a draft order on the shop. */
+function pickups(s, suffix = '', method = 'GET', body = undefined) {
+  return hubFetch(s, `/channels/${encodeURIComponent(s.channelId)}/pickups${suffix}`, {
+    method,
+    ...(body
+      ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+      : {}),
+  });
+}
+
+export const previewPickup = (s, order) => pickups(s, '/preview', 'POST', order);
+export const createPickup = (s, order) => pickups(s, '', 'POST', order);
+export const openPickups = (s) => pickups(s);
+export const cancelPickup = (s, id) => pickups(s, `/${encodeURIComponent(id)}`, 'DELETE');

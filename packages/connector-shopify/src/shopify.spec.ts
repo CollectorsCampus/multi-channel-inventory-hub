@@ -2507,3 +2507,161 @@ describe('enumerating carries the hub code separately from the SKU', () => {
     });
   });
 });
+
+describe('draft orders', () => {
+  const pickupCtx = () =>
+    ctx({
+      config: {
+        shopDomain: 'test-store.myshopify.com',
+        clientId: 'client-id',
+        locationId: LOCATION,
+        pickupPaidCustomerId: '1001',
+        pickupUnpaidCustomerId: 'gid://shopify/Customer/1002',
+      },
+    });
+
+  const lines = [
+    { externalListingId: VARIANT, quantity: 2, unitPrice: 103 },
+    { title: 'A card the shop does not carry', quantity: 1, unitPrice: 48 },
+  ];
+
+  /** Answers each draft document with what Shopify would. */
+  function draftClient(node: Record<string, unknown> | null = null) {
+    const calls: Array<{ query: string; variables?: Record<string, unknown> }> = [];
+    const draft = node ?? { id: 'gid://shopify/DraftOrder/9', name: '#D9', status: 'OPEN' };
+    const client: ShopifyClient = {
+      async request<T>(_c: Ctx, query: string, variables?: Record<string, unknown>): Promise<T> {
+        calls.push({ query, variables });
+        if (query.includes('CreatePickupDraft')) {
+          return { draftOrderCreate: { draftOrder: draft, userErrors: [] } } as T;
+        }
+        if (query.includes('PickupDrafts')) {
+          return {
+            nodes: [
+              { ...draft, status: 'COMPLETED', order: { id: 'gid://shopify/Order/5' } },
+              null,
+            ],
+          } as T;
+        }
+        throw new Error(`Unexpected query ${query}`);
+      },
+    };
+    return { client, calls };
+  }
+
+  const input = (calls: Array<{ variables?: Record<string, unknown> }>) =>
+    calls[0]!.variables!.input as Record<string, unknown>;
+
+  it('sends a prepaid order tax-exempt, under the prepaid customer, at the quoted prices', async () => {
+    const { client, calls } = draftClient();
+    const connector = createShopifyConnector({ client });
+
+    const state = await connector.createDraftOrder!(pickupCtx(), {
+      lines,
+      currency: 'USD',
+      prepaid: true,
+      attributes: { tcgplayer_order: 'ABC-123' },
+    });
+
+    expect(state).toEqual({
+      draftOrderId: 'gid://shopify/DraftOrder/9',
+      name: '#D9',
+      status: 'open',
+    });
+    expect(input(calls)).toMatchObject({
+      purchasingEntity: { customerId: 'gid://shopify/Customer/1001' },
+      taxExempt: true,
+      customAttributes: [{ key: 'tcgplayer_order', value: 'ABC-123' }],
+      lineItems: [
+        {
+          variantId: VARIANT,
+          quantity: 2,
+          priceOverride: { amount: '1.03', currencyCode: 'USD' },
+        },
+        {
+          title: 'A card the shop does not carry',
+          quantity: 1,
+          originalUnitPriceWithCurrency: { amount: '0.48', currencyCode: 'USD' },
+        },
+      ],
+    });
+  });
+
+  it('charges tax on a pay-in-store order, under the other customer', async () => {
+    const { client, calls } = draftClient();
+    await createShopifyConnector({ client }).createDraftOrder!(pickupCtx(), {
+      lines,
+      currency: 'USD',
+      prepaid: false,
+    });
+
+    expect(input(calls)).toMatchObject({
+      purchasingEntity: { customerId: 'gid://shopify/Customer/1002' },
+      taxExempt: false,
+    });
+  });
+
+  it('refuses before calling Shopify when the customer is not set', async () => {
+    const { client, calls } = draftClient();
+    await expect(
+      createShopifyConnector({ client }).createDraftOrder!(ctx(), {
+        lines,
+        currency: 'USD',
+        prepaid: false,
+      }),
+    ).rejects.toThrow('pay-in-store pickup orders');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('names the missing scope when Shopify denies access', async () => {
+    const client: ShopifyClient = {
+      async request<T>(): Promise<T> {
+        throw new Error('Access denied for draftOrderCreate field.');
+      },
+    };
+    await expect(
+      createShopifyConnector({ client }).createDraftOrder!(pickupCtx(), {
+        lines,
+        currency: 'USD',
+        prepaid: true,
+      }),
+    ).rejects.toThrow('write_draft_orders');
+  });
+
+  it('reports a completed draft with its order, and a missing one as deleted', async () => {
+    const { client } = draftClient();
+    const states = await createShopifyConnector({ client }).getDraftOrders!(pickupCtx(), [
+      'gid://shopify/DraftOrder/9',
+      'gid://shopify/DraftOrder/10',
+    ]);
+
+    expect(states).toEqual([
+      {
+        draftOrderId: 'gid://shopify/DraftOrder/9',
+        name: '#D9',
+        status: 'completed',
+        orderId: 'gid://shopify/Order/5',
+      },
+      { draftOrderId: 'gid://shopify/DraftOrder/10', name: '', status: 'deleted' },
+    ]);
+  });
+
+  it('carries the order id and attributes on a sale', () => {
+    const body = Buffer.from(
+      JSON.stringify({
+        id: 5,
+        admin_graphql_api_id: 'gid://shopify/Order/5',
+        name: '#1005',
+        note_attributes: [{ name: 'tcgplayer_order', value: 'ABC-123' }],
+        line_items: [{ id: 1, variant_id: 111, quantity: 1 }],
+      }),
+    );
+
+    const [event] = createShopifyConnector().parseWebhook!(ctx(), body);
+
+    expect(event).toMatchObject({
+      externalOrderId: 'gid://shopify/Order/5',
+      orderAttributes: { tcgplayer_order: 'ABC-123' },
+    });
+  });
+});

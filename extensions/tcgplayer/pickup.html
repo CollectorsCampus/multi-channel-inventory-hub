@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Pickup order — Inventory Hub</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="page">
+    <h1>Pickup order</h1>
+    <p id="order" class="muted"></p>
+    <p id="status"></p>
+
+    <div id="review" hidden>
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Qty</th>
+            <th>Price</th>
+            <th>On the draft</th>
+          </tr>
+        </thead>
+        <tbody id="lines"></tbody>
+      </table>
+      <p>
+        <label><input type="radio" name="paid" value="yes" /> Paid online</label>
+        <label><input type="radio" name="paid" value="no" /> Pay in store</label>
+      </p>
+      <button id="create" type="button">Create draft order</button>
+      <button id="recheck" type="button">Check again</button>
+    </div>
+
+    <ul id="warnings"></ul>
+
+    <h2>Waiting for pickup</h2>
+    <ul id="open"></ul>
+
+    <script type="module" src="pickup.js"></script>
+  </body>
+</html>

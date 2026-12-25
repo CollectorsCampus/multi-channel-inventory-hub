@@ -63,6 +63,17 @@ export const CAPABILITIES = [
   /** We poll the platform for order events. */
   'orders.poll',
 
+  /**
+   * Create a draft order on this channel for a sale taken somewhere else —
+   * a marketplace's in-store pickup order, rung up at the counter.
+   *
+   * The connector also has to complete, delete and read back those drafts
+   * (`completeDraftOrder`, `deleteDraftOrder`, `getDraftOrders`), and the
+   * registry checks for all four: a draft nobody can ask about would be counted
+   * twice the moment it became an order.
+   */
+  'orders.draft',
+
   // --- reconciliation -------------------------------------------------------
   /** Fetch live listing state for drift detection. */
   'reconcile',
@@ -239,6 +250,7 @@ export const CAPABILITY_METHODS = {
   'listing.delist': 'delist',
   'orders.webhook': 'parseWebhook',
   'orders.poll': 'pollChanges',
+  'orders.draft': 'createDraftOrder',
   reconcile: 'fetchLiveState',
   'listing.enumerate': 'enumerateListings',
   'listing.tags': 'listTags',

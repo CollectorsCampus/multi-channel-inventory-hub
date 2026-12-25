@@ -299,13 +299,20 @@ export interface SaleResult {
  *     reduction is reported as a conflict so the operator learns that a
  *     channel's committed stock was taken away.
  */
-export function applySale(ledger: LedgerView, allocationId: string, quantity: number): SaleResult {
+export function applySale(
+  ledger: LedgerView,
+  allocationId: string | null,
+  quantity: number,
+): SaleResult {
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new RangeError(`Sale quantity must be a positive whole number (got ${quantity}).`);
   }
 
-  const selling = ledger.allocations.find((a) => a.id === allocationId);
-  if (!selling) {
+  // Null is a sale on a channel this item holds no allocation for: it comes out
+  // of the pool, as a pooled channel's sale does.
+  const selling =
+    allocationId === null ? null : ledger.allocations.find((a) => a.id === allocationId);
+  if (selling === undefined) {
     throw new Error(`No allocation ${allocationId} on this inventory item.`);
   }
 
@@ -329,15 +336,15 @@ export function applySale(ledger: LedgerView, allocationId: string, quantity: nu
   // are then edited in place while restoring the invariant.
   const allocations = ledger.allocations.map((a) => ({ ...a }));
 
-  if (selling.mode === 'fixed') {
-    const target = allocations.find((a) => a.id === allocationId)!;
+  if (selling?.mode === 'fixed') {
+    const target = allocations.find((a) => a.id === selling.id)!;
     const heldBefore = target.quantityAllocated ?? 0;
     const rawPartition = heldBefore - quantity;
     if (rawPartition < 0) {
       target.quantityAllocated = 0;
       conflicts.push({
         code: 'oversell_partition',
-        allocationId,
+        allocationId: selling.id,
         shortfall: -rawPartition,
         message:
           `Channel sold ${quantity} but its partition held ${heldBefore}. ` +

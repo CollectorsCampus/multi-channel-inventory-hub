@@ -1,4 +1,5 @@
 import { configured, hubPage, settings } from './hub.js';
+import { readPickupOrder } from './read-order.js';
 
 const s = await settings();
 const target = document.getElementById('target');
@@ -27,6 +28,34 @@ if (lastResult) {
 }
 // The badge has been read; clear it.
 await chrome.action.setBadgeText({ text: '' });
+
+const openPickupPage = () => chrome.tabs.create({ url: chrome.runtime.getURL('pickup.html') });
+
+// The tab's address is only readable for hosts the extension already has.
+const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+const onOrder = /^https:\/\/sellerportal\.tcgplayer\.com\/orders\/[A-Za-z0-9-]+/.test(
+  tab?.url ?? '',
+);
+const pickupButton = document.getElementById('pickup');
+pickupButton.hidden = !onOrder || !configured(s);
+pickupButton.onclick = async () => {
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: readPickupOrder,
+  });
+  if (result.error) {
+    last.className = 'error';
+    last.textContent = result.error;
+    return;
+  }
+  const { paidByOrder = {} } = await chrome.storage.local.get('paidByOrder');
+  await chrome.storage.local.set({
+    pickupDraft: { ...result, paid: paidByOrder[result.orderNumber] },
+  });
+  await openPickupPage();
+};
+document.getElementById('pickups').disabled = !configured(s);
+document.getElementById('pickups').onclick = openPickupPage;
 
 document.getElementById('send').onclick = () =>
   chrome.tabs.create({ url: chrome.runtime.getURL('send.html') });

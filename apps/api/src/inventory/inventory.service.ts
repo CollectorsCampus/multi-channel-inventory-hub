@@ -906,7 +906,7 @@ export class InventoryService {
    */
   async applySaleFromChannel(
     inventoryItemId: string,
-    allocationId: string,
+    allocationId: string | null,
     quantity: number,
     options: { orderReference?: string } = {},
   ): Promise<MutationOutcome> {
@@ -922,6 +922,16 @@ export class InventoryService {
         },
       };
     });
+  }
+
+  /**
+   * Push a listing's quantity again, though the ledger did not move.
+   *
+   * For when the platform changed its own number about a sale the hub had
+   * already recorded — a pickup draft becoming an order.
+   */
+  async requeuePush(allocationId: string, channelInstanceId: string): Promise<void> {
+    await this.enqueuePushes([{ allocationId, channelInstanceId, from: 0, to: 0 }]);
   }
 
   // -------------------------------------------------------------------------

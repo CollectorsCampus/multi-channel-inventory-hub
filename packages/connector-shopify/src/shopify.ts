@@ -28,9 +28,12 @@ import type {
   UpdateListingStatusResult,
   UpdatePriceRequest,
   UpdateQuantityRequest,
+  CreateDraftOrderRequest,
+  DraftOrderState,
 } from '@hub/connector-sdk';
 import {
   createShopifyClient,
+  ShopifyError,
   throwOnUserErrors,
   type FetchLike,
   type ShopifyClient,
@@ -107,6 +110,23 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
           description:
             'Which Shopify location this hub manages. Stock at other locations is ignored.',
         },
+        pickupPaidCustomerId: {
+          type: 'string',
+          title: 'Customer for prepaid pickup orders',
+          description:
+            'Only for marketplace pickup orders. The customer’s id, from the end of their ' +
+            'admin page address. These drafts are tax-exempt: the marketplace already ' +
+            'collected the tax.',
+          pattern: '^(gid://shopify/Customer/)?[0-9]+$',
+        },
+        pickupUnpaidCustomerId: {
+          type: 'string',
+          title: 'Customer for pay-in-store pickup orders',
+          description:
+            'The customer’s id. Use one that is not tax-exempt, or the counter sale will ' +
+            'charge no tax.',
+          pattern: '^(gid://shopify/Customer/)?[0-9]+$',
+        },
       },
     },
 
@@ -140,6 +160,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       'listing.price',
       'listing.delist',
       'orders.webhook',
+      'orders.draft',
       'reconcile',
       'listing.enumerate',
       'listing.tags',
@@ -647,6 +668,13 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       if (!order?.line_items?.length) return [];
 
       const orderId = String(order.admin_graphql_api_id ?? order.id ?? '');
+      const externalOrderId =
+        order.admin_graphql_api_id ?? (order.id ? `gid://shopify/Order/${order.id}` : undefined);
+      const orderAttributes = Object.fromEntries(
+        (order.note_attributes ?? [])
+          .filter((a) => typeof a.name === 'string' && typeof a.value === 'string')
+          .map((a) => [a.name as string, a.value as string]),
+      );
       const occurredAt = order.created_at ? new Date(order.created_at) : undefined;
 
       const events: NormalizedEvent[] = [];
@@ -668,10 +696,113 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
           orderReference: String(order.name ?? order.id ?? ''),
           occurredAt,
           externalEventId: eventId(orderId, line.id ?? index, variantGid),
+          ...(externalOrderId ? { externalOrderId } : {}),
+          ...(Object.keys(orderAttributes).length > 0 ? { orderAttributes } : {}),
         });
       }
 
       return events;
+    },
+
+    // -----------------------------------------------------------------------
+    // Draft orders
+    // -----------------------------------------------------------------------
+
+    /**
+     * A sale taken on a marketplace, waiting to be collected here.
+     *
+     * The quoted price is applied to every line, listing or custom, so the
+     * counter charges what the customer was told. No stock is reserved: the hub
+     * has already recorded the sale and pushed the lower quantity, so a
+     * reservation would hold the same units twice.
+     *
+     * Needs `write_draft_orders`, beyond the scopes the rest of the connector
+     * uses.
+     */
+    async createDraftOrder(ctx: Ctx, req: CreateDraftOrderRequest): Promise<DraftOrderState> {
+      const customerId = pickupCustomerOf(ctx, req.prepaid);
+      const lineItems = req.lines.map((line) => {
+        const price = { amount: centsToPrice(line.unitPrice), currencyCode: req.currency };
+        return line.externalListingId
+          ? { variantId: line.externalListingId, quantity: line.quantity, priceOverride: price }
+          : {
+              title: line.title ?? 'Item',
+              quantity: line.quantity,
+              originalUnitPriceWithCurrency: price,
+            };
+      });
+
+      const data = await draftCall(() =>
+        client.request<{
+          draftOrderCreate: {
+            draftOrder: DraftOrderNode | null;
+            userErrors: Array<{ field?: string[]; message: string }>;
+          };
+        }>(ctx, DRAFT_ORDER_CREATE, {
+          input: {
+            purchasingEntity: { customerId },
+            // Set both ways rather than inherited: the customer's own exemption
+            // still applies on top of this.
+            taxExempt: req.prepaid,
+            ...(req.note ? { note: req.note } : {}),
+            ...(req.tags?.length ? { tags: [...req.tags] } : {}),
+            ...(req.attributes
+              ? {
+                  customAttributes: Object.entries(req.attributes).map(([key, value]) => ({
+                    key,
+                    value,
+                  })),
+                }
+              : {}),
+            lineItems,
+          },
+        }),
+      );
+
+      throwOnUserErrors(data.draftOrderCreate?.userErrors, 'Creating draft order');
+      const draft = data.draftOrderCreate?.draftOrder;
+      if (!draft) throw new ShopifyError('Shopify created no draft order.');
+      return draftState(draft);
+    },
+
+    async completeDraftOrder(ctx: Ctx, draftOrderId: string): Promise<DraftOrderState> {
+      const data = await draftCall(() =>
+        client.request<{
+          draftOrderComplete: {
+            draftOrder: DraftOrderNode | null;
+            userErrors: Array<{ field?: string[]; message: string }>;
+          };
+        }>(ctx, DRAFT_ORDER_COMPLETE, { id: draftOrderId }),
+      );
+
+      throwOnUserErrors(data.draftOrderComplete?.userErrors, 'Completing draft order');
+      const draft = data.draftOrderComplete?.draftOrder;
+      if (!draft) throw new ShopifyError('Shopify returned no completed draft order.');
+      return draftState(draft);
+    },
+
+    async deleteDraftOrder(ctx: Ctx, draftOrderId: string): Promise<void> {
+      const data = await draftCall(() =>
+        client.request<{
+          draftOrderDelete: { userErrors: Array<{ field?: string[]; message: string }> };
+        }>(ctx, DRAFT_ORDER_DELETE, { input: { id: draftOrderId } }),
+      );
+      throwOnUserErrors(data.draftOrderDelete?.userErrors, 'Deleting draft order');
+    },
+
+    async getDraftOrders(ctx: Ctx, draftOrderIds: readonly string[]): Promise<DraftOrderState[]> {
+      if (draftOrderIds.length === 0) return [];
+      const data = await draftCall(() =>
+        client.request<{ nodes: Array<DraftOrderNode | null> }>(ctx, DRAFT_ORDERS_QUERY, {
+          ids: [...draftOrderIds],
+        }),
+      );
+
+      // `nodes` answers in the order asked, with null for anything gone.
+      return draftOrderIds.map((id, index) => {
+        const node = data.nodes?.[index];
+        return node?.id ? draftState(node) : { draftOrderId: id, name: '', status: 'deleted' };
+      });
     },
 
     // -----------------------------------------------------------------------
@@ -1576,6 +1707,48 @@ function hubCodeMetafield(code: string): {
   return { namespace: HUB_CODE_NAMESPACE, key: HUB_CODE_KEY, type: 'id', value: code };
 }
 
+/** The customer a pickup draft goes under, from channel settings. */
+function pickupCustomerOf(ctx: Ctx, prepaid: boolean): string {
+  const key = prepaid ? 'pickupPaidCustomerId' : 'pickupUnpaidCustomerId';
+  const value = String(ctx.config[key] ?? '').trim();
+  if (!value) {
+    throw new ShopifyError(
+      `Set “Customer for ${prepaid ? 'prepaid' : 'pay-in-store'} pickup orders” in this ` +
+        'channel’s settings first.',
+    );
+  }
+  return value.startsWith('gid://') ? value : `gid://shopify/Customer/${value}`;
+}
+
+/**
+ * A missing scope reads as a bare "access denied", which says nothing about what
+ * to change.
+ */
+async function draftCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    const message = (error as Error).message;
+    if (/access denied|write_draft_orders|read_draft_orders/i.test(message)) {
+      throw new ShopifyError(
+        'Shopify refused the draft order: the app needs the write_draft_orders scope. Add it ' +
+          'in the Dev Dashboard, release a new version, and install that version on the store. ' +
+          `(${message})`,
+      );
+    }
+    throw error;
+  }
+}
+
+function draftState(node: DraftOrderNode): DraftOrderState {
+  return {
+    draftOrderId: node.id,
+    name: node.name ?? '',
+    status: node.status === 'COMPLETED' ? 'completed' : 'open',
+    ...(node.order?.id ? { orderId: node.order.id } : {}),
+  };
+}
+
 function requireListing(externalListingId: string | null): void {
   if (!externalListingId) {
     throw new Error('This allocation has no Shopify variant id yet.');
@@ -1619,6 +1792,7 @@ interface ShopifyOrder {
   name?: string;
   admin_graphql_api_id?: string;
   created_at?: string;
+  note_attributes?: Array<{ name?: unknown; value?: unknown }>;
   line_items?: Array<{
     id?: number | string;
     variant_id?: number | string | null;
@@ -1626,6 +1800,72 @@ interface ShopifyOrder {
     quantity?: number;
   }>;
 }
+
+interface DraftOrderNode {
+  id: string;
+  name?: string;
+  status?: string;
+  order?: { id?: string } | null;
+}
+
+const DRAFT_ORDER_FIELDS = /* GraphQL */ `
+  id
+  name
+  status
+  order {
+    id
+  }
+`;
+
+const DRAFT_ORDER_CREATE = /* GraphQL */ `
+  mutation CreatePickupDraft($input: DraftOrderInput!) {
+    draftOrderCreate(input: $input) {
+      draftOrder {
+        ${DRAFT_ORDER_FIELDS}
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const DRAFT_ORDER_COMPLETE = /* GraphQL */ `
+  mutation CompletePickupDraft($id: ID!) {
+    draftOrderComplete(id: $id) {
+      draftOrder {
+        ${DRAFT_ORDER_FIELDS}
+      }
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const DRAFT_ORDER_DELETE = /* GraphQL */ `
+  mutation DeletePickupDraft($input: DraftOrderDeleteInput!) {
+    draftOrderDelete(input: $input) {
+      deletedId
+      userErrors {
+        field
+        message
+      }
+    }
+  }
+`;
+
+const DRAFT_ORDERS_QUERY = /* GraphQL */ `
+  query PickupDrafts($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ... on DraftOrder {
+        ${DRAFT_ORDER_FIELDS}
+      }
+    }
+  }
+`;
 
 interface VariantNode {
   id?: string;

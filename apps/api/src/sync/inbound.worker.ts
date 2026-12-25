@@ -22,6 +22,8 @@ import { AlertsService } from './alerts.service';
 // A value import, not `import type`: Nest reads it at runtime to inject (rule 7).
 import { EmailService } from './email.service';
 import { ITEM_LABEL_SELECT, labelFromRow } from './item-label';
+import { pickupCoverage } from '../pickups/pickup-coverage';
+import { appliedSaleWhere } from './applied-sale';
 
 /**
  * Distinguishes this worker's `reconcile_drift` flag from the reconcile
@@ -111,9 +113,27 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
       throw new UnrecoverableError(`Could not parse inbound event: ${(error as Error).message}`);
     }
 
+    // A shop order may be a pickup draft checked out: its sales are already in
+    // the ledger and must not be taken again.
+    const pickup = await pickupCoverage(
+      this.prisma,
+      record.channelInstanceId,
+      connector,
+      ctx,
+      events.filter((event): event is SaleEvent => event.type === 'sale'),
+    );
+
     for (const event of events) {
       if (event.type === 'sale') {
-        await this.applySale(record.channelInstanceId, event);
+        const covered = pickup?.covered.get(event.externalEventId) ?? 0;
+        if (pickup && covered >= event.quantity) {
+          await this.skipRecorded(record.channelInstanceId, event, pickup.orderNumber);
+        } else {
+          await this.applySale(record.channelInstanceId, {
+            ...event,
+            quantity: event.quantity - covered,
+          });
+        }
       }
       // listing_removed is recorded by the connector but not acted on yet:
       // deciding whether a delisting on the channel should change our ledger is
@@ -184,12 +204,7 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
     // A platform can report the same line in two different payloads — an order
     // creation and a later update — which are not byte-identical.
     const alreadyApplied = await this.prisma.syncEvent.findFirst({
-      where: {
-        direction: 'inbound',
-        entityType: 'order',
-        entityId: event.externalEventId,
-        outcome: 'ok',
-      },
+      where: appliedSaleWhere(event.externalEventId),
       select: { id: true },
     });
 
@@ -287,6 +302,40 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
       });
       throw error;
     }
+  }
+
+  /**
+   * A line a pickup draft already recorded. No stock moves, but the platform
+   * has just taken these units off its own count, so the right figure is pushed
+   * back to it.
+   */
+  private async skipRecorded(
+    channelInstanceId: string,
+    event: SaleEvent,
+    orderNumber: string,
+  ): Promise<void> {
+    const done = await this.prisma.syncEvent.findFirst({
+      where: appliedSaleWhere(event.externalEventId),
+      select: { id: true },
+    });
+    if (done) return;
+
+    const allocation = await this.prisma.channelAllocation.findFirst({
+      where: { channelInstanceId, externalListingId: event.externalListingId },
+      select: { id: true },
+    });
+    if (allocation) await this.inventory.requeuePush(allocation.id, channelInstanceId);
+
+    await this.syncEvents.record({
+      direction: 'inbound',
+      channelInstanceId,
+      entityType: 'order',
+      entityId: event.externalEventId,
+      // Not `sale`: the daily summary already counted it when the draft was made.
+      operation: 'pickup-sale',
+      outcome: 'ok',
+      detail: `Already recorded by TCGPlayer pickup order ${orderNumber}.`,
+    });
   }
 
   /**

@@ -189,6 +189,10 @@ and refreshes its own 24-hour tokens.
    that may not look are indistinguishable — and adding a scope later needs the app
    uninstalled and reinstalled, not merely released again.
 
+   Add `write_draft_orders` as well if you want
+   [in-store pickup orders](extensions/tcgplayer/README.md#pickup-orders) turned into draft
+   orders.
+
 2. Release a version, then — on the app's **Home** page — scroll down and use
    **Install app**. Releasing is not installing, and skipping this is the single most
    common setup failure: authentication fails with _"The application is not installed on

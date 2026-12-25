@@ -308,6 +308,9 @@ model ChannelInstance {
   alerts        Alert[]
   exports       ChannelExport[]
 
+  pickupsPlaced PickupOrder[] @relation("PickupSource")
+  pickupsHeld   PickupOrder[] @relation("PickupShop")
+
   @@index([connectorKey])
   @@index([enabled])
   @@map("channel_instances")
@@ -433,6 +436,35 @@ model ChannelExport {
 
   @@index([channelInstanceId, receivedAt])
   @@map("channel_exports")
+}
+
+/// A marketplace's in-store pickup order, turned into a draft order on the shop.
+/// Its sales are recorded when the draft is made, so this is also how the shop's
+/// later order webhook knows not to count them a second time.
+model PickupOrder {
+  id                      String   @id @default(uuid(7))
+  /// The channel the customer ordered on (TCGPlayer).
+  sourceChannelInstanceId String   @map("source_channel_instance_id")
+  /// The channel the draft was made on (Shopify).
+  shopChannelInstanceId   String   @map("shop_channel_instance_id")
+  orderNumber             String   @map("order_number")
+  prepaid                 Boolean
+  /// creating | open | completed | cancelled
+  status                  String   @default("creating")
+  draftOrderId            String?  @map("draft_order_id")
+  draftOrderName          String?  @map("draft_order_name")
+  shopOrderId             String?  @map("shop_order_id")
+  /// JSON: what each line matched, for the webhook and for cancelling.
+  lines                   String   @default("[]")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  sourceChannel ChannelInstance @relation("PickupSource", fields: [sourceChannelInstanceId], references: [id], onDelete: Cascade)
+  shopChannel   ChannelInstance @relation("PickupShop", fields: [shopChannelInstanceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceChannelInstanceId, orderNumber])
+  @@index([shopChannelInstanceId, status])
+  @@map("pickup_orders")
 }
 
 model WebhookEvent {

@@ -376,6 +376,10 @@ export interface SaleEvent {
    * no id of its own.
    */
   externalEventId: string;
+  /** The platform's order id, where an event comes from an order. */
+  externalOrderId?: string;
+  /** Free-form attributes the order carries, as the platform reports them. */
+  orderAttributes?: Record<string, string>;
 }
 
 export interface ListingRemovedEvent {
@@ -695,4 +699,44 @@ export interface ImportProblem {
   /** 1-based line number where known. */
   line?: number;
   message: string;
+}
+
+// ---------------------------------------------------------------------------
+// Draft orders (`orders.draft`)
+// ---------------------------------------------------------------------------
+
+export interface DraftOrderLine {
+  /** A listing the platform already has. Absent for a custom item. */
+  externalListingId?: string;
+  /** What to call a custom item; ignored for a listing. */
+  title?: string;
+  quantity: number;
+  /** Cents per unit. The price the customer was quoted, which wins over the listing's. */
+  unitPrice: number;
+}
+
+export interface CreateDraftOrderRequest {
+  lines: readonly DraftOrderLine[];
+  /** ISO 4217. */
+  currency: string;
+  /**
+   * The marketplace the sale came from has already taken payment — and, with it,
+   * the sales tax. A connector uses this to choose whose name the draft goes
+   * under and whether to charge tax again.
+   */
+  prepaid: boolean;
+  note?: string;
+  tags?: readonly string[];
+  /** Carried onto the order the draft becomes, where the platform allows it. */
+  attributes?: Record<string, string>;
+}
+
+export interface DraftOrderState {
+  draftOrderId: string;
+  /** The platform's human reference, e.g. "#D184". */
+  name: string;
+  /** `deleted` covers any draft the platform no longer has. */
+  status: 'open' | 'completed' | 'deleted';
+  /** The order the draft became, once completed. */
+  orderId?: string;
 }

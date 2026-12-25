@@ -57,3 +57,22 @@ button {
 code {
   font-size: 12px;
 }
+body.page {
+  max-width: 900px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 10px;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.3);
+}
+p label {
+  display: inline-block;
+  margin-right: 16px;
+}

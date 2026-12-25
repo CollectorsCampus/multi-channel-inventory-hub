@@ -7,10 +7,12 @@ import {
 } from './capabilities';
 import type {
   ChannelListingPage,
+  CreateDraftOrderRequest,
   CreateListingRequest,
   CreateListingResult,
   Ctx,
   DelistRequest,
+  DraftOrderState,
   EnumerateListingsRequest,
   ExportListingsRequest,
   ExportedFile,
@@ -239,6 +241,14 @@ export interface Connector {
    */
   listPublications?(ctx: Ctx, req: ListPublicationsRequest): Promise<ListingPublication[]>;
 
+  // --- draft orders ----------------------------------------------------------
+  createDraftOrder?(ctx: Ctx, req: CreateDraftOrderRequest): Promise<DraftOrderState>;
+  /** Mark a draft paid, turning it into an order. */
+  completeDraftOrder?(ctx: Ctx, draftOrderId: string): Promise<DraftOrderState>;
+  deleteDraftOrder?(ctx: Ctx, draftOrderId: string): Promise<void>;
+  /** One state per id asked for, in no particular order. */
+  getDraftOrders?(ctx: Ctx, draftOrderIds: readonly string[]): Promise<DraftOrderState[]>;
+
   // --- file transport (ADR 0002) -------------------------------------------
   exportListings?(ctx: Ctx, req: ExportListingsRequest): Promise<ExportedFile>;
   importOrders?(ctx: Ctx, file: ImportedFile): Promise<ImportResult<NormalizedEvent>>;
@@ -323,6 +333,17 @@ export function validateConnector(connector: Connector): ConnectorProblem[] {
         'Capability "orders.webhook" requires `verifyWebhook()`. An unverified webhook ' +
         'endpoint would accept forged sale events.',
     });
+  }
+
+  if (declared.has('orders.draft')) {
+    for (const method of ['completeDraftOrder', 'deleteDraftOrder', 'getDraftOrders']) {
+      if (typeof (connector as unknown as Record<string, unknown>)[method] !== 'function') {
+        problems.push({
+          code: 'missing_method',
+          message: `Capability "orders.draft" requires \`${method}()\`, which is not implemented.`,
+        });
+      }
+    }
   }
 
   // The reverse direction: an implemented-but-undeclared method never runs,

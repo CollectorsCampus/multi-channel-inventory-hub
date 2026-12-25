@@ -1,13 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Inventory Hub — TCGPlayer export",
-  "description": "Sends TCGPlayer's pricing export and pull sheets to your Multi-Channel Inventory Hub when you download them.",
+  "description": "Sends TCGPlayer exports to your Inventory Hub, and turns in-store pickup orders into Shopify draft orders.",
   "version": "0.16.8",
   "minimum_chrome_version": "116",
-  "permissions": ["downloads", "storage"],
+  "permissions": ["downloads", "storage", "scripting"],
   "host_permissions": ["https://*.tcgplayer.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    { "matches": ["https://sellerportal.tcgplayer.com/*"], "js": ["orders-list.js"] }
+  ],
   "action": { "default_title": "Inventory Hub", "default_popup": "popup.html" },
   "options_ui": { "page": "options.html", "open_in_tab": true }
 }

@@ -5,6 +5,21 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+In-store pickup orders from TCGPlayer. **Contains a migration** (`pickup_orders`).
+
+### Added
+
+- **Pickup orders.** The browser extension reads a TCGPlayer in-store pickup order's number and products (never the buyer's name or address) and the hub turns it into a Shopify draft order: the shop's listing where there is one, a new draft listing for a single the shop lacks, a custom item otherwise. A prepaid order is completed and marked paid; a pay-in-store one waits to be checked out in POS, or cancelled, which returns the stock. The stock is taken once — the shop's order webhook and a later pull sheet record nothing more.
+- Shopify: two channel settings for the customers pickup drafts go under.
+
+### Fixed
+
+- A sale that had oversold was not remembered as applied, so the same sale arriving again could take stock a second time.
+
+### Upgrading
+
+- To use pickup orders, add the `write_draft_orders` scope to the Shopify app, release a new version, **install it** on the store, and set the two pickup customers on the channel. Reload the extension.
+
 ## [0.16.8] — 2026-12-20
 
 Dependency refresh only. No migration, no behaviour change.

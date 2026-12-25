@@ -1,6 +1,6 @@
 {
   "name": "@hub/web",
-  "version": "0.16.8",
+  "version": "0.16.9",
   "private": true,
   "type": "module",
   "license": "AGPL-3.0-or-later",

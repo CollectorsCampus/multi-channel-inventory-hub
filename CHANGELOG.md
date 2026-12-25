@@ -5,6 +5,8 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.9] — 2026-12-24
+
 In-store pickup orders from TCGPlayer. **Contains a migration** (`pickup_orders`).
 
 ### Added

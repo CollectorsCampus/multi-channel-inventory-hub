@@ -1625,8 +1625,29 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#215** is on `main` and released as **v0.16.8** (no migration
-since `channel_exports` in 0.16.0). 0.16.7 **moves the hub's code out of Shopify's SKU field
+None. Everything through **#218** is on `main` and released as **v0.16.9**, which carries one
+migration (`pickup_orders`). 0.16.9 turns a **TCGPlayer Pro in-store pickup order into a
+Shopify draft order** from the browser extension (`apps/api/src/pickups/`). Facts worth not
+re-deriving:
+
+- **The extension reads the order number and products only**, never the buyer's name or
+  address. Only the orders _list_ shows whether the buyer paid, so a content script notes
+  order number and "Buyer Paid" there. The order page holds its products table twice, one
+  copy hidden — reading both doubled every line.
+- **Prepaid and pay-in-store drafts go under two different customers**, set on the Shopify
+  channel: TCGPlayer collects the tax on a prepaid order, and a tax-exempt customer on a
+  counter sale would charge none. A draft under an exempt customer cannot be made taxable.
+- **The sale is recorded when the draft is made**, under the pull sheet's own key where the
+  item is linked on TCGPlayer. Completing the draft makes Shopify decrement as well, so the
+  inbound worker recognises the order, records nothing and re-pushes the quantity. Staff
+  must check out by opening the draft in POS; a fresh cart counts the stock twice.
+- **No inventory reservation on the draft**: the lowered quantity is the hold.
+- **Unproven as of 2026-12-24**: the updated extension loaded in a real browser, a draft
+  created through the hub on the live store, and whether POS rings up a listing whose
+  product is in draft status (which the sellout policy does to a sold-out single).
+- The app needs `write_draft_orders`, released **and reinstalled**.
+
+Earlier: 0.16.7 **moves the hub's code out of Shopify's SKU field
 into a variant metafield**, `inventory_hub.code` (type `id`, which Shopify makes unique shop-wide
 and which `productVariantByIdentifier` looks up exactly), so the SKU is the manufacturer's again.
 `ChannelListing.hubSku` carries it; `hubCodeOf()` reads `hubSku` then `sku`, so both styles match
@@ -1649,7 +1670,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.9 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.10 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy

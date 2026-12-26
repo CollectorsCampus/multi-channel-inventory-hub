@@ -1625,8 +1625,11 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#220** is on `main` and released as **v0.16.10**, which has no
-migration and builds pay-in-store drafts for the counter (below). 0.16.9 (#218, one migration,
+None. Everything through **#222** is on `main` and released as **v0.16.11**, which has no
+migration: pickup stock comes off at checkout, the preview can leave lines off, and the
+export comparison is against what is for sale (on hand less the reserve and other fixed
+shares), never on hand — a count from a marketplace must not overwrite the reserve. 0.16.10
+builds pay-in-store drafts for the counter (below). 0.16.9 (#218, one migration,
 `pickup_orders`) turned a **TCGPlayer Pro in-store pickup order into a
 Shopify draft order** from the browser extension (`apps/api/src/pickups/`). Facts worth not
 re-deriving:
@@ -1639,7 +1642,7 @@ re-deriving:
   channel: TCGPlayer collects the tax on a prepaid order, and a tax-exempt customer on a
   counter sale would charge none. A draft under an exempt customer cannot be made taxable.
 - **Stock comes off when the shop order is checked out, never at draft time** (operator's
-  rule, after 0.16.10, not yet released). `pickup-sales.ts` `completePickup` is the only
+  rule, 0.16.11). `pickup-sales.ts` `completePickup` is the only
   writer: it claims the pickup (`completing`) because the webhook and the pickup list can both
   notice, then records one sale per item under the pull sheet's own key where linked on
   TCGPlayer. An order of custom items alone has no sale events, so the connector's
@@ -1689,7 +1692,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.11 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.12 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy

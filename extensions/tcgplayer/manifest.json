@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Inventory Hub — TCGPlayer export",
   "description": "Sends TCGPlayer exports to your Inventory Hub, and turns in-store pickup orders into Shopify draft orders.",
-  "version": "0.16.10",
+  "version": "0.16.11",
   "minimum_chrome_version": "116",
   "permissions": ["downloads", "storage", "scripting"],
   "host_permissions": ["https://*.tcgplayer.com/*"],

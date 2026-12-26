@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
   supportsBulkIngest,
+  type CatalogCandidate,
   type CatalogCtx,
   type CatalogSetRef,
   type CatalogSource,
@@ -104,6 +105,21 @@ export class CatalogIngestService {
     const ctx = await this.makeCtx(source, signal);
     return this.limiter.run(source.key, intervalFor(source.rateLimit), () =>
       source.listSets!(ctx, game),
+    );
+  }
+
+  /** Every product in one set, read from the source without storing any of it. */
+  async fetchSet(sourceKey: string, setId: string): Promise<CatalogCandidate[]> {
+    const source = this.registry.get(sourceKey);
+    if (!supportsBulkIngest(source)) {
+      throw new BadRequestException(
+        `Catalog source "${source.key}" cannot be ingested: it does not enumerate its sets.`,
+      );
+    }
+
+    const ctx = await this.makeCtx(source);
+    return this.limiter.run(source.key, intervalFor(source.rateLimit), () =>
+      source.fetchSet!(ctx, setId),
     );
   }
 

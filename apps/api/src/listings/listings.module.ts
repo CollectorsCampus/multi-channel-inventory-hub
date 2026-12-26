@@ -5,6 +5,7 @@ import { ListingCreationService } from './listing-creation.service';
 import { ListingImagesService } from './listing-images.service';
 import { ListingAttributesService } from './listing-attributes.service';
 import { ListingsController } from './listings.controller';
+import { SinglesListingService } from './singles-listing.service';
 
 /**
  * Its own module rather than part of `MatchingModule`, although the two are
@@ -17,7 +18,12 @@ import { ListingsController } from './listings.controller';
 @Module({
   imports: [ConnectorsModule, InventoryModule],
   controllers: [ListingsController],
-  providers: [ListingCreationService, ListingImagesService, ListingAttributesService],
+  providers: [
+    ListingCreationService,
+    ListingImagesService,
+    ListingAttributesService,
+    SinglesListingService,
+  ],
   exports: [ListingCreationService],
 })
 export class ListingsModule {}

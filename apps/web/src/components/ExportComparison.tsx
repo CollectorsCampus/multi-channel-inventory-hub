@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { formatPrice, useInventoryList, useSetForSale } from '../api/inventory';
 import { useLocalSearch, type CatalogCandidate } from '../api/catalog';
 import { SKU_CONDITIONS, SKU_LANGUAGES } from '../constants';
+import { SinglesImport } from './SinglesImport';
 import { CrossChannelLinks } from './CrossChannelLinks';
 import { timeAgo } from '../timeAgo';
 import { searchStart } from '../searchStart';
@@ -146,6 +147,8 @@ export function ExportComparison({ channelId }: { channelId: string }) {
       </div>
 
       {failed && <p className="error">{(failed as Error).message}</p>}
+
+      {latest && <SinglesImport channelId={channelId} />}
 
       {report && (
         <ComparisonResult

@@ -534,6 +534,7 @@ function listingDescriber(
   const titleHeader = findHeader(headers, ['Product Name']);
   const setHeader = findHeader(headers, ['Set Name']);
   const lineHeader = findHeader(headers, ['Product Line']);
+  const numberHeader = findHeader(headers, ['Number']);
 
   return (row) => {
     const title = titleHeader ? (row[titleHeader] ?? '').trim() : '';
@@ -541,6 +542,7 @@ function listingDescriber(
 
     const setName = setHeader ? (row[setHeader] ?? '').trim() : '';
     const productLine = lineHeader ? (row[lineHeader] ?? '').trim() : '';
+    const number = numberHeader ? (row[numberHeader] ?? '').trim() : '';
     const parsed = parseCondition(row[conditionColumn] ?? '');
 
     return {
@@ -548,6 +550,7 @@ function listingDescriber(
         title,
         ...(setName !== '' ? { setName } : {}),
         ...(productLine !== '' ? { productLine } : {}),
+        ...(number !== '' ? { collectorNumber: number } : {}),
         ...(parsed.status === 'parsed'
           ? {
               condition: parsed.value.condition,

@@ -414,3 +414,38 @@ export function useScanUnlinked() {
       }),
   });
 }
+
+/** The singles in the latest export that the hub does not have yet. */
+export interface SinglesPlan {
+  exportId: string;
+  filename: string;
+  receivedAt: string;
+  listings: number;
+  cards: number;
+  linked: number;
+  sets: Array<{ game: string; setName: string; listings: number; cards: number }>;
+}
+
+export interface SinglesSetResult {
+  added: number;
+  cards: number;
+  linkedHeld: number;
+  skipped: Array<{ externalListingId: string; title: string; reason: string }>;
+}
+
+export function useSinglesPlan(channelInstanceId: string) {
+  return useMutation({
+    mutationFn: () => apiFetch<SinglesPlan>(`/channels/${channelInstanceId}/singles`),
+  });
+}
+
+/** One set per call, so a whole store is many short requests. */
+export function importSinglesSet(
+  channelInstanceId: string,
+  set: { exportId: string; game: string; setName: string },
+): Promise<SinglesSetResult> {
+  return apiFetch<SinglesSetResult>(`/channels/${channelInstanceId}/singles`, {
+    method: 'POST',
+    body: JSON.stringify(set),
+  });
+}

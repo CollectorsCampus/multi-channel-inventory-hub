@@ -5,6 +5,15 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Bring TCGPlayer singles into the hub**, on the channel card under Compare & link listings. Every single the latest pricing export shows in stock is matched to the catalogue by set, name and card number, taken into stock at TCGPlayer's count and linked at its price, one set at a time with a progress line and a stop button. A card the hub already holds is linked and keeps the hub's count; anything without exactly one match is listed with the reason. Nothing is listed on any other channel, and running it again takes in only what is new.
+- **List singles**, on a Shopify channel card. Checks the whole store first and changes nothing: cards already there are linked by the hub's code rather than made again, a card with another condition there gets a variant on that product, and the rest become new products with the channel's listing rules, priced at the TCGPlayer price and never below the channel's minimum. Runs a few at a time with a stop button. New and existing drafts stay drafts unless **Put them on sale** is ticked.
+
+### Fixed
+
+- Publishing a listing again no longer brings back a product the seller has archived.
+
 ## [0.16.11] — 2026-12-25
 
 Pickup stock at checkout, and comparisons that respect the reserve. No migration. **Update the hub before reloading the extension**, or the preview shows no Remove button.

@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.12] — 2026-12-26
+
+TCGPlayer singles into the hub and onto Shopify. No migration.
+
 ### Added
 
 - **Bring TCGPlayer singles into the hub**, on the channel card under Compare & link listings. Every single the latest pricing export shows in stock is matched to the catalogue by set, name and card number, taken into stock at TCGPlayer's count and linked at its price, one set at a time with a progress line and a stop button. A card the hub already holds is linked and keeps the hub's count; anything without exactly one match is listed with the reason. Nothing is listed on any other channel, and running it again takes in only what is new.

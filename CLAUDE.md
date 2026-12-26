@@ -1625,8 +1625,9 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#222** is on `main` and released as **v0.16.11**, which has no
-migration: pickup stock comes off at checkout, the preview can leave lines off, and the
+None. Everything through **#224** is on `main` and released as **v0.16.12**, which has no
+migration: it brings TCGPlayer singles into the hub and lists them on Shopify (both below).
+0.16.11: pickup stock comes off at checkout, the preview can leave lines off, and the
 export comparison is against what is for sale (on hand less the reserve and other fixed
 shares), never on hand — a count from a marketplace must not overwrite the reserve. 0.16.10
 builds pay-in-store drafts for the counter (below). 0.16.9 (#218, one migration,
@@ -1692,11 +1693,11 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.12 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.13 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Bringing TCGPlayer's singles in** (`matching/singles-import.service.ts`, admin,
-`/channels/:id/singles`, after 0.16.11, not yet released): one set per request so a store stays
+`/channels/:id/singles`, 0.16.12): one set per request so a store stays
 under the Cloudflare tunnel's timeout, serialised per channel because `intake` _adds_ to an
 item that exists. It matches rows against the source's own set (`fetchSet`), not the local
 catalogue, so an earlier source's spelling of a set does not matter, and creates catalogue
@@ -1706,7 +1707,7 @@ Trial on the dev database with the real export: 1,688 rows, 165 sets, all matche
 2½ minutes.
 
 **Listing every single on Shopify** (`listings/singles-listing.service.ts` + the pure
-`singles-plan.ts`, after 0.16.11, not yet released). Still operator-started only: a check that
+`singles-plan.ts`, 0.16.12). Still operator-started only: a check that
 writes nothing, then batches of 10. **The store already holds about 1,300 singles as drafts**
 (sold out, hidden), so the check reads every listing and links by hub code under _any_ of the
 card's ids before creating anything; creation's own idempotency is exact-code only and

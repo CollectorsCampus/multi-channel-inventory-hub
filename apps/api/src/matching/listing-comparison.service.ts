@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ChannelContextFactory } from '../connectors/channel-context.service';
 import { pickAttribution } from '../catalog/catalog.service';
 import { MinIntervalLimiter, intervalFor } from '../catalog/rate-limiter';
+import { computeListedQuantity, computePool, type AllocationView } from '../inventory/allocation';
 import { crossLink, type CrossLinkItem } from './cross-link';
 import {
   NON_SINGLE_CONDITIONS,
@@ -25,6 +26,56 @@ import {
  * list that works on PostgreSQL and fails everywhere else.
  */
 const NAME_CHUNK = 400;
+
+/** What is needed to work out how many of an item are for sale. */
+const QUANTITIES = {
+  quantityOnHand: true,
+  reserveQuantity: true,
+  allocations: {
+    select: {
+      id: true,
+      channelInstanceId: true,
+      mode: true,
+      quantityAllocated: true,
+      maxQuantity: true,
+      externalListingId: true,
+    },
+  },
+} as const;
+
+interface Quantities {
+  quantityOnHand: number;
+  reserveQuantity: number;
+  allocations: Array<{
+    id: string;
+    channelInstanceId: string;
+    mode: string;
+    quantityAllocated: number | null;
+    maxQuantity: number | null;
+    externalListingId: string | null;
+  }>;
+}
+
+/**
+ * How many of an item a channel should be listing: its own share where it has
+ * one, else the pool a new link would list. Never simply what is on hand.
+ */
+function saleQuantity(item: Quantities, channelInstanceId: string) {
+  const allocations = item.allocations as Array<AllocationView & Quantities['allocations'][number]>;
+  const own = allocations.find((a) => a.channelInstanceId === channelInstanceId);
+  const pool = computePool({
+    quantityOnHand: item.quantityOnHand,
+    reserveQuantity: item.reserveQuantity,
+    allocations,
+  });
+  const cap = own?.maxQuantity ?? null;
+  return {
+    onHand: item.quantityOnHand,
+    forSale: own ? computeListedQuantity(own, pool) : pool,
+    settable: own?.mode !== 'fixed' && (cap === null || pool <= cap),
+    linkedListingId: own?.externalListingId ?? null,
+  };
+}
 
 export interface ComparisonReport extends CompareResult {
   filename: string;
@@ -67,6 +118,8 @@ export interface CrossLinkRow {
   name: string;
   setName: string | null;
   onHand: number;
+  /** What linking would list: on hand less the reserve and fixed shares. */
+  forSale: number;
   /** The listing that brought the item here, on the channel it was linked from. */
   fromListingId: string;
   status: 'proposed' | 'ambiguous';
@@ -165,32 +218,37 @@ export class ListingComparisonService {
           select: {
             id: true,
             quantityOnHand: true,
+            reserveQuantity: true,
             sku: {
               select: { condition: true, catalogItem: { select: { name: true, setName: true } } },
             },
             allocations: {
-              where: {
-                channelInstanceId: { not: channelInstanceId },
-                externalListingId: { not: null },
+              select: {
+                ...QUANTITIES.allocations.select,
+                channelInstance: { select: { displayName: true, connectorKey: true } },
               },
-              select: { channelInstance: { select: { displayName: true, connectorKey: true } } },
             },
           },
         },
       },
     });
 
-    return rows.map((row) => ({
-      externalListingId: row.externalListingId!,
-      inventoryItemId: row.inventoryItem.id,
-      name: row.inventoryItem.sku.catalogItem.name,
-      setName: row.inventoryItem.sku.catalogItem.setName,
-      condition: row.inventoryItem.sku.condition,
-      onHand: row.inventoryItem.quantityOnHand,
-      alsoOn: row.inventoryItem.allocations.map(
-        (a) => `${a.channelInstance.displayName} (${a.channelInstance.connectorKey})`,
-      ),
-    }));
+    return rows.map((row) => {
+      const { onHand, forSale, settable } = saleQuantity(row.inventoryItem, channelInstanceId);
+      return {
+        externalListingId: row.externalListingId!,
+        inventoryItemId: row.inventoryItem.id,
+        name: row.inventoryItem.sku.catalogItem.name,
+        setName: row.inventoryItem.sku.catalogItem.setName,
+        condition: row.inventoryItem.sku.condition,
+        onHand,
+        forSale,
+        settable,
+        alsoOn: row.inventoryItem.allocations
+          .filter((a) => a.channelInstanceId !== channelInstanceId && a.externalListingId !== null)
+          .map((a) => `${a.channelInstance.displayName} (${a.channelInstance.connectorKey})`),
+      };
+    });
   }
 
   /**
@@ -229,16 +287,7 @@ export class ListingComparisonService {
               condition: true,
               printing: true,
               language: true,
-              inventory: {
-                select: {
-                  id: true,
-                  quantityOnHand: true,
-                  allocations: {
-                    where: { channelInstanceId },
-                    select: { externalListingId: true },
-                  },
-                },
-              },
+              inventory: { select: { id: true, ...QUANTITIES } },
             },
           },
         },
@@ -262,8 +311,7 @@ export class ListingComparisonService {
                     condition: sku.condition,
                     printing: sku.printing,
                     language: sku.language,
-                    onHand: sku.inventory.quantityOnHand,
-                    linkedListingId: sku.inventory.allocations[0]?.externalListingId ?? null,
+                    ...saleQuantity(sku.inventory, channelInstanceId),
                   },
                 ]
               : [],
@@ -289,14 +337,13 @@ export class ListingComparisonService {
       },
       select: {
         id: true,
-        quantityOnHand: true,
+        ...QUANTITIES,
         sku: {
           select: {
             condition: true,
             catalogItem: { select: { name: true, setName: true, game: true } },
           },
         },
-        allocations: { where: { channelInstanceId }, select: { externalListingId: true } },
       },
     });
 
@@ -306,8 +353,7 @@ export class ListingComparisonService {
       setName: row.sku.catalogItem.setName,
       game: row.sku.catalogItem.game,
       condition: row.sku.condition,
-      onHand: row.quantityOnHand,
-      linkedListingId: row.allocations[0]?.externalListingId ?? null,
+      ...saleQuantity(row, channelInstanceId),
     }));
   }
 
@@ -343,11 +389,7 @@ export class ListingComparisonService {
         inventoryItem: {
           select: {
             id: true,
-            quantityOnHand: true,
-            allocations: {
-              where: { channelInstanceId, externalListingId: { not: null } },
-              select: { id: true },
-            },
+            ...QUANTITIES,
             sku: {
               select: {
                 id: true,
@@ -369,7 +411,12 @@ export class ListingComparisonService {
       },
     });
 
-    const pending = linkedThere.filter((row) => row.inventoryItem.allocations.length === 0);
+    const pending = linkedThere.filter(
+      (row) =>
+        !row.inventoryItem.allocations.some(
+          (a) => a.channelInstanceId === channelInstanceId && a.externalListingId !== null,
+        ),
+    );
     const alreadyLinked = linkedThere.length - pending.length;
 
     const listings: ChannelListing[] = [];
@@ -456,6 +503,7 @@ export class ListingComparisonService {
         name: item.sku.catalogItem.name,
         setName: item.sku.catalogItem.setName,
         onHand: item.quantityOnHand,
+        forSale: saleQuantity(item, channelInstanceId).forSale,
         fromListingId: row.externalListingId!,
         status: proposal.status,
         listings: proposal.matches.map(({ listing, candidate, contested }) => {

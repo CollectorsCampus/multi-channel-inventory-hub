@@ -175,6 +175,7 @@ export interface CompareCandidate {
   evidence: 'name-and-set' | 'name';
   inventoryItemId?: string;
   onHand?: number;
+  forSale?: number;
   attribution?: { sourceKey: string; sourceId: string };
   alreadyLinkedTo?: string;
 }
@@ -195,11 +196,15 @@ export interface CompareRow {
     name: string;
     setName: string | null;
     onHand: number;
+    /** What this channel should list: on hand less the reserve and other fixed shares. */
+    forSale: number;
+    /** False where a fixed share or cap means a count cannot be set from here. */
+    settable: boolean;
     /** Other channels this item drives a listing on — a count set here reaches them too. */
     alsoOn: string[];
   };
   quantityDiffers?: boolean;
-  /** Linked, and TCGPlayer holds fewer than the hub: a sale the hub never heard about. */
+  /** Linked, and TCGPlayer holds fewer than are for sale: a sale the hub never heard about. */
   likelySold?: boolean;
   candidates: CompareCandidate[];
 }
@@ -211,6 +216,7 @@ export interface HubOnlyItem {
   game: string | null;
   condition: string;
   onHand: number;
+  forSale: number;
   linkedListingId: string | null;
   linkedElsewhere: boolean;
 }
@@ -340,6 +346,8 @@ export interface CrossLinkRow {
   name: string;
   setName: string | null;
   onHand: number;
+  /** What linking would list: on hand less the reserve and fixed shares. */
+  forSale: number;
   fromListingId: string;
   status: 'proposed' | 'ambiguous';
   listings: CrossLinkListing[];

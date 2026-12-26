@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { formatPrice, useInventoryList, useSetLedgerQuantity } from '../api/inventory';
+import { formatPrice, useInventoryList, useSetForSale } from '../api/inventory';
 import { useLocalSearch, type CatalogCandidate } from '../api/catalog';
 import { SKU_CONDITIONS, SKU_LANGUAGES } from '../constants';
 import { CrossChannelLinks } from './CrossChannelLinks';
@@ -194,12 +194,17 @@ function ComparisonResult({
         {summary.outOfScope > 0 && <> ({summary.outOfScope} singles left out)</>}: {summary.linked}{' '}
         linked ({summary.differing} with a different quantity), {summary.proposed} with one exact
         match, {summary.ambiguous} with several, {summary.unmatched} with none. {summary.hubOnly}{' '}
-        item{summary.hubOnly === 1 ? '' : 's'} in stock here {summary.hubOnly === 1 ? 'is' : 'are'}{' '}
+        item{summary.hubOnly === 1 ? '' : 's'} for sale here {summary.hubOnly === 1 ? 'is' : 'are'}{' '}
         not in the file.
       </p>
 
       {differing.length > 0 && (
-        <CountPicker rows={differing} adopted={adopted} onAdopted={onAdopted} />
+        <CountPicker
+          channelId={channelId}
+          rows={differing}
+          adopted={adopted}
+          onAdopted={onAdopted}
+        />
       )}
 
       {(proposed.length > 0 || ambiguous.length > 0) && (
@@ -226,7 +231,7 @@ function ComparisonResult({
       {report.hubOnly.length > 0 && (
         <details>
           <summary>
-            {report.hubOnly.length} item{report.hubOnly.length === 1 ? '' : 's'} in stock here but
+            {report.hubOnly.length} item{report.hubOnly.length === 1 ? '' : 's'} for sale here but
             not in this export
           </summary>
           <table className="compact compare-table">
@@ -234,7 +239,7 @@ function ComparisonResult({
               <tr>
                 <th>Item</th>
                 <th>Game</th>
-                <th className="num">On hand</th>
+                <th className="num">For sale</th>
                 <th>On TCGPlayer</th>
               </tr>
             </thead>
@@ -248,7 +253,7 @@ function ComparisonResult({
                     {item.setName && <span className="cell-sub">{item.setName}</span>}
                   </td>
                   <td>{item.game ?? '—'}</td>
-                  <td className="num">{item.onHand}</td>
+                  <td className="num">{item.forSale}</td>
                   <td>
                     {item.linkedElsewhere ? (
                       <>
@@ -650,27 +655,38 @@ function ListingCell({ row }: { row: CompareRow }) {
  * many of the ticked items that touches, and names the channels on each row.
  */
 function CountPicker({
+  channelId,
   rows,
   adopted,
   onAdopted,
 }: {
+  channelId: string;
   rows: CompareRow[];
   adopted: Record<string, number>;
   onAdopted: (inventoryItemId: string, quantity: number) => void;
 }) {
-  const setQuantity = useSetLedgerQuantity();
+  const setQuantity = useSetForSale();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [armed, setArmed] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [failures, setFailures] = useState<string[]>([]);
 
-  const onHandOf = (row: CompareRow) => adopted[row.item!.inventoryItemId] ?? row.item!.onHand;
+  const forSaleOf = (row: CompareRow) => adopted[row.item!.inventoryItemId] ?? row.item!.forSale;
+  // Reserved, or given to another channel alone: on hand, but not for sale.
+  const heldBack = (row: CompareRow) => row.item!.onHand - row.item!.forSale;
+  // TCGPlayer lists no more than is on hand, so the extra is probably the held
+  // copies still listed there. Setting that count would add stock, so it is
+  // never ticked in bulk.
+  const listsHeld = (row: CompareRow) =>
+    row.platformQuantity > row.item!.forSale && row.platformQuantity <= row.item!.onHand;
   // A probable sale on another channel's stock first: that listing is still
   // offering what has gone. Then other probable sales, then the rest. Stable
   // within each, so the order the file gave is kept.
   const rank = (row: CompareRow) => (row.likelySold ? (row.item!.alsoOn.length > 0 ? 0 : 1) : 2);
   const ordered = [...rows].sort((a, b) => rank(a) - rank(b));
-  const pending = ordered.filter((row) => onHandOf(row) !== row.platformQuantity);
+  const pending = ordered.filter(
+    (row) => forSaleOf(row) !== row.platformQuantity && row.item!.settable && !listsHeld(row),
+  );
   const sold = pending.filter((row) => row.likelySold);
   const soldElsewhere = sold.filter((row) => row.item!.alsoOn.length > 0);
   const queue = pending.filter((row) => selected.has(row.externalListingId));
@@ -700,7 +716,8 @@ function CountPicker({
       try {
         await setQuantity.mutateAsync({
           id: item.inventoryItemId,
-          quantityOnHand: row.platformQuantity,
+          quantity: row.platformQuantity,
+          channelInstanceId: channelId,
           note: `Counted from TCGPlayer export, listing ${row.externalListingId}`,
         });
         onAdopted(item.inventoryItemId, row.platformQuantity);
@@ -725,8 +742,9 @@ function CountPicker({
         disagree
       </summary>
       <p className="field-hint">
-        Setting the hub&apos;s count records a stock correction. An item that is also on another
-        channel has that channel updated to match — usually the point, but check the figure first.
+        TCGPlayer is compared with what is for sale: on hand less anything reserved. Setting the
+        hub&apos;s count records a stock correction and leaves the reserve alone. An item that is
+        also on another channel has that channel updated to match — check the figure first.
       </p>
 
       {sold.length > 0 && (
@@ -735,7 +753,7 @@ function CountPicker({
             {sold.length} look{sold.length === 1 ? 's' : ''} sold on TCGPlayer
           </strong>{' '}
           — in store or online — without the hub hearing about it, because TCGPlayer holds fewer
-          than the hub does.
+          than the hub has for sale.
           {soldElsewhere.length > 0 && (
             <>
               {' '}
@@ -792,19 +810,21 @@ function CountPicker({
             </th>
             <th>Product</th>
             <th className="num">TCGPlayer</th>
-            <th className="num">Hub on hand</th>
+            <th className="num">For sale in hub</th>
             <th />
           </tr>
         </thead>
         <tbody>
           {ordered.map((row) => {
             const item = row.item!;
-            const onHand = onHandOf(row);
-            const agreed = onHand === row.platformQuantity;
+            const forSale = forSaleOf(row);
+            const held = heldBack(row);
+            const agreed = forSale === row.platformQuantity;
+            const tickable = !agreed && item.settable && !listsHeld(row);
             return (
               <tr key={row.externalListingId}>
                 <td className="check-col">
-                  {!agreed && (
+                  {tickable && (
                     <input
                       type="checkbox"
                       aria-label={`Select ${item.name}`}
@@ -826,6 +846,17 @@ function CountPicker({
                       <span className="chip severity-warning">Probably sold</span>
                     </span>
                   )}
+                  {!agreed && listsHeld(row) && (
+                    <span className="cell-sub severity-warning">
+                      TCGPlayer is still listing what you hold back — lower it there. If you really
+                      have more, setting it here raises on hand to {row.platformQuantity + held}.
+                    </span>
+                  )}
+                  {!agreed && !item.settable && (
+                    <span className="cell-sub severity-warning">
+                      TCGPlayer has a fixed share or cap for this item — change it on the item page.
+                    </span>
+                  )}
                   {item.alsoOn.length > 0 && (
                     <span className="cell-sub severity-warning">
                       Also on {item.alsoOn.join(', ')} — that listing changes too.
@@ -833,11 +864,18 @@ function CountPicker({
                   )}
                 </td>
                 <td className="num">{row.platformQuantity}</td>
-                <td className="num">{onHand}</td>
+                <td className="num">
+                  {forSale}
+                  {held > 0 && (
+                    <span className="cell-sub">
+                      {forSale + held} on hand, {held} held
+                    </span>
+                  )}
+                </td>
                 <td>
                   {agreed ? (
                     <span className="outcome-ok">Updated</span>
-                  ) : (
+                  ) : !item.settable ? null : (
                     <button
                       type="button"
                       className="ghost"
@@ -902,7 +940,7 @@ function describeCandidate(candidate: CompareCandidate): string {
   const evidence = candidate.evidence === 'name-and-set' ? 'same name and set' : 'same name only';
   const held =
     candidate.kind === 'inventory'
-      ? `${candidate.onHand ?? 0} on hand`
+      ? `${candidate.forSale ?? 0} for sale`
       : 'not held yet — linking adds it at 0';
   return [where, evidence, held].filter(Boolean).join(' · ');
 }

@@ -9,6 +9,7 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 - **A pickup order takes stock when it is checked out**, not when the draft is made. A prepaid order is checked out at once; a pay-in-store one when its copy is paid, which the hub learns from the order webhook (orders of custom items alone included) or from the Pickup orders list. Until then the item is still for sale in the shop, and one sold meanwhile raises an oversell alert.
 - A pull sheet listing a pickup order no longer records its sales; the pickup does.
+- **Compare & link listings compares with what is for sale**, not with what is on hand, so a reserved copy no longer reads as a difference or a probable sale. Setting the hub's count from TCGPlayer, or from a storefront while linking, keeps the reserve and adds it on top. Where TCGPlayer is still listing reserved copies, the row says so and is left out of bulk selection.
 
 ### Added
 

@@ -17,6 +17,7 @@ import { InventoryService } from './inventory.service';
 import { IntakeService } from './intake.service';
 import {
   AdjustQuantityDto,
+  SetForSaleDto,
   SetQuantityDto,
   AllocationWriteDto,
   CreateInventoryItemDto,
@@ -165,6 +166,27 @@ export class InventoryController {
   ) {
     return this.inventory.setQuantityOnHand(id, body.quantityOnHand, {
       reason: body.reason ?? 'reconcile',
+      note: body.note,
+      actorUserId: user.userId,
+    });
+  }
+
+  @Put(':id/for-sale')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Set how many are for sale, leaving the reserve alone.',
+    description:
+      'A count read from a marketplace. On hand becomes that count plus the reserve and ' +
+      'any fixed shares, recorded as a reconcile movement.',
+  })
+  setForSale(
+    @Param('id') id: string,
+    @Body() body: SetForSaleDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.inventory.setQuantityForSale(id, body.quantity, {
+      ...(body.channelInstanceId ? { channelInstanceId: body.channelInstanceId } : {}),
+      reason: 'reconcile',
       note: body.note,
       actorUserId: user.userId,
     });

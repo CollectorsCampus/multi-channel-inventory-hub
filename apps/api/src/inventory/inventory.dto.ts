@@ -285,6 +285,30 @@ export class SetQuantityDto {
   note?: string;
 }
 
+export class SetForSaleDto {
+  @ApiProperty({
+    minimum: 0,
+    description: 'How many are for sale, not counting the reserve or other fixed shares.',
+  })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  quantity!: number;
+
+  @ApiPropertyOptional({
+    description: 'The channel the count came from; refused if it has a fixed share or binding cap.',
+  })
+  @IsOptional()
+  @IsString()
+  channelInstanceId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
 export class AllocationWriteDto {
   @ApiProperty()
   @IsString()

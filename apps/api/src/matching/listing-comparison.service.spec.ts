@@ -244,6 +244,44 @@ describeDb('ListingComparisonService', () => {
     expect(byId.has('5550004')).toBe(false);
   });
 
+  it('leaves the reserve alone when comparing and when setting a count', async () => {
+    const bundle = await seedBundle();
+    const id = bundle.inventoryItemId;
+    await inventory.setReserveQuantity(id, 1);
+    await matching.linkItem(channelId, { externalListingId: '5550001', inventoryItemId: id });
+    const row = async () => (await compare()).rows.find((r) => r.externalListingId === '5550001')!;
+
+    const before = await row();
+    expect(before.item).toMatchObject({ onHand: 4, forSale: 3, settable: true });
+
+    // The export's own figure, asked twice: on hand is that plus the reserve.
+    const count = before.platformQuantity;
+    for (let i = 0; i < 2; i++) {
+      await inventory.setQuantityForSale(id, count, { channelInstanceId: channelId });
+    }
+
+    const after = await row();
+    expect(after.item).toMatchObject({ onHand: count + 1, forSale: count });
+    expect(after.quantityDiffers).toBe(false);
+    const ledger = await inventory.getLedger(id);
+    expect(ledger.reserveQuantity).toBe(1);
+  });
+
+  it('will not set a count where the channel has a fixed share', async () => {
+    const bundle = await seedBundle();
+    const id = bundle.inventoryItemId;
+    await inventory.upsertAllocation(id, {
+      channelInstanceId: channelId,
+      mode: 'fixed',
+      quantityAllocated: 2,
+      externalListingId: '5550001',
+    });
+
+    await expect(
+      inventory.setQuantityForSale(id, 1, { channelInstanceId: channelId }),
+    ).rejects.toThrow('fixed share');
+  });
+
   it('writes nothing while comparing', async () => {
     await seedBundle();
     await compare();

@@ -401,6 +401,11 @@ pre.payload {
   width: 1.5rem;
 }
 
+/* The row's button stays on one line however long the note beside it is. */
+.compare-table td button {
+  white-space: nowrap;
+}
+
 /* The "Link selected" bar stays in reach while ticking down a long list. */
 .count-policy {
   flex-basis: 100%;

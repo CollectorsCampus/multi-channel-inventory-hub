@@ -13,8 +13,8 @@ import { SyncEventService } from '../sync/sync-event.service';
 import { PickupService } from './pickup.service';
 
 /**
- * The point of these is the ledger: a pickup takes stock once, however the shop
- * order and the pull sheet arrive afterwards, and cancelling puts it back.
+ * The point of these is the ledger: a draft takes no stock, checking it out
+ * takes it once however the news arrives, and a pull sheet never takes it early.
  *
  * Real database; a shop connector held in memory.
  */
@@ -88,12 +88,24 @@ describeDb('pickup orders', () => {
         return state ? [{ externalListingId: id, active: true, ...state }] : [];
       });
     },
-    parseWebhook: (_c: Ctx, raw: Buffer) => JSON.parse(raw.toString()) as NormalizedEvent[],
+    parseWebhook: (_c: Ctx, raw: Buffer) =>
+      (JSON.parse(raw.toString()) as { events: NormalizedEvent[] }).events,
+    describeOrder: (_c: Ctx, raw: Buffer) =>
+      (JSON.parse(raw.toString()) as { order: unknown }).order,
+  } as unknown as Connector;
+
+  const tcgConnector = {
+    key: 'tcgplayer',
+    capabilities: [],
+    importOrders: async (_c: Ctx, file: { content: Buffer }) => ({
+      records: JSON.parse(file.content.toString()) as NormalizedEvent[],
+      problems: [],
+    }),
   } as unknown as Connector;
 
   const channels = {
     resolve: async (id: string) => ({
-      connector: id === shopId ? shopConnector : ({ key: 'tcgplayer', capabilities: [] } as never),
+      connector: id === shopId ? shopConnector : tcgConnector,
       ctx,
       enabled: true,
       displayName: id === shopId ? 'Shop' : 'TCG',
@@ -151,6 +163,7 @@ describeDb('pickup orders', () => {
         }),
       } as unknown as ListingCreationService,
       syncEvents,
+      new AlertsService(prisma as unknown as PrismaService),
     );
   });
 
@@ -217,21 +230,14 @@ describeDb('pickup orders', () => {
     lines,
   });
 
-  /** Deliver a shop order webhook through the real inbound worker. */
-  async function shopOrder(sales: Array<{ variant: string; quantity: number; id: string }>) {
-    const events = sales.map((sale) => ({
-      type: 'sale',
-      externalListingId: sale.variant,
-      quantity: sale.quantity,
-      externalEventId: sale.id,
-      externalOrderId: 'order-draft-1',
-    }));
+  /** Put a delivery through the real inbound worker. */
+  async function deliver(channelInstanceId: string, topic: string, body: unknown, id: string) {
     const record = await prisma.webhookEvent.create({
       data: {
-        channelInstanceId: shopId,
-        topic: 'orders/create',
-        body: JSON.stringify(events),
-        externalEventId: sales.map((s) => s.id).join('-'),
+        channelInstanceId,
+        topic,
+        body: JSON.stringify(body),
+        externalEventId: id,
         headers: '{}',
       },
     });
@@ -249,6 +255,48 @@ describeDb('pickup orders', () => {
       id: record.id,
     });
   }
+
+  /** A shop order webhook. No sales is an order of custom items alone. */
+  async function shopOrder(
+    sales: Array<{ variant: string; quantity: number; id: string }>,
+    orderId = 'order-draft-1',
+    attributes?: Record<string, string>,
+  ) {
+    const events = sales.map((sale) => ({
+      type: 'sale',
+      externalListingId: sale.variant,
+      quantity: sale.quantity,
+      externalEventId: sale.id,
+      externalOrderId: orderId,
+    }));
+    await deliver(
+      shopId,
+      'orders/create',
+      { events, order: { externalOrderId: orderId, ...(attributes ? { attributes } : {}) } },
+      // Unique per delivery, as the platform's own id is.
+      `${orderId}-${Math.random()}`,
+    );
+  }
+
+  /** A pull sheet listing the order's card. */
+  const pullSheet = (quantity: number) =>
+    deliver(
+      sourceId,
+      'file:orders',
+      [
+        {
+          type: 'sale',
+          externalListingId: TCG_SKU,
+          quantity,
+          orderReference: ORDER,
+          externalEventId: saleKey(ORDER, TCG_SKU),
+        },
+      ],
+      `sheet-${Math.random()}`,
+    );
+
+  /** Ring up a draft at the counter. */
+  const checkOut = (draftOrderId: string) => shopConnector.completeDraftOrder!(ctx, draftOrderId);
 
   it('takes stock once for a prepaid order, and completes the draft', async () => {
     const item = await hold('100', 5, { shop: SHOP_VARIANT, tcg: TCG_SKU });
@@ -270,8 +318,9 @@ describeDb('pickup orders', () => {
   it('counts what was added at the counter', async () => {
     const item = await hold('100', 5, { shop: SHOP_VARIANT, condition: 'SEALED' });
     await service.create(sourceId, order(false, sealed('100', 1)));
+    expect(await onHand(item)).toBe(5);
     // Checked out at the counter, which is what ties the order to the draft.
-    await shopConnector.completeDraftOrder!(ctx, 'draft-1');
+    await checkOut('draft-1');
 
     await shopOrder([{ variant: SHOP_VARIANT, quantity: 3, id: 'sale-1' }]);
 
@@ -280,58 +329,126 @@ describeDb('pickup orders', () => {
     expect(pickup.status).toBe('completed');
   });
 
-  it('records nothing from a pull sheet that follows, or precedes', async () => {
-    const item = await hold('100', 5, { shop: SHOP_VARIANT, tcg: TCG_SKU });
+  it('takes no stock until the order is checked out, custom items and all', async () => {
+    const item = await hold('100', 5);
     await service.create(sourceId, order(false, line('100', 2)));
+    expect(await onHand(item)).toBe(5);
+    expect(await service.listOpen(sourceId)).toHaveLength(1);
+    expect(await onHand(item)).toBe(5);
 
-    const event = await prisma.syncEvent.findFirstOrThrow({
-      where: { entityId: saleKey(ORDER, TCG_SKU) },
-    });
-    expect(event.outcome).toBe('ok');
+    // A copy of the draft is rung up. Its order has no sales, only the attribute.
+    await shopOrder([], 'order-copy', { tcgplayer_order: ORDER });
     expect(await onHand(item)).toBe(3);
 
-    // The other way round: a sheet already applied this order's line.
-    await prisma.pickupOrder.deleteMany();
+    // Told again, by the webhook or the list: nothing more.
+    await shopOrder([], 'order-copy', { tcgplayer_order: ORDER });
+    expect(await service.listOpen(sourceId)).toEqual([]);
+    expect(await onHand(item)).toBe(3);
+  });
+
+  it('ties a custom-item order to its draft when it carries no attribute', async () => {
+    const item = await hold('100', 5);
+    await service.create(sourceId, order(false, line('100')));
+    await checkOut('draft-1');
+
+    await shopOrder([]);
+
+    expect(await onHand(item)).toBe(4);
+  });
+
+  it('leaves a pickup order on a pull sheet until it is checked out', async () => {
+    const item = await hold('100', 5, { tcg: TCG_SKU });
     await service.create(sourceId, order(false, line('100', 2)));
+
+    await pullSheet(2);
+    expect(await onHand(item)).toBe(5);
+
+    await checkOut('draft-1');
+    await service.listOpen(sourceId);
+    expect(await onHand(item)).toBe(3);
+
+    await pullSheet(2);
+    expect(await onHand(item)).toBe(3);
+  });
+
+  it('does not take again what a pull sheet took before the draft was made', async () => {
+    const item = await hold('100', 5, { tcg: TCG_SKU });
+    await pullSheet(2);
+    await service.create(sourceId, order(true, line('100', 2)));
+
     expect(await onHand(item)).toBe(3);
   });
 
   it('returns the existing draft rather than making a second', async () => {
-    const item = await hold('100', 5, { shop: SHOP_VARIANT });
+    await hold('100', 5, { shop: SHOP_VARIANT });
     await service.create(sourceId, order(false, line('100')));
 
     const again = await service.create(sourceId, order(false, line('100')));
 
     expect(again.alreadyExisted).toBe(true);
     expect(drafts.size).toBe(1);
-    expect(await onHand(item)).toBe(4);
   });
 
-  it('returns only the stock it took when cancelled', async () => {
-    // One on hand, two ordered: only one can be taken, so only one comes back.
-    const item = await hold('100', 1, { shop: SHOP_VARIANT });
-    const made = await service.create(sourceId, order(false, line('100', 2)));
-    expect(made.warnings.join()).toContain('1 on hand');
-    expect(await onHand(item)).toBe(0);
+  it('cancels without touching stock, and the order can be made again', async () => {
+    const item = await hold('100', 1);
+    const made = await service.create(sourceId, order(false, line('100')));
 
     await service.cancel(sourceId, made.pickup.id);
 
     expect(await onHand(item)).toBe(1);
     expect(drafts.size).toBe(0);
     expect(await service.listOpen(sourceId)).toEqual([]);
-
-    // And the order can be made again.
-    const again = await service.create(sourceId, order(false, line('100', 1)));
+    const again = await service.create(sourceId, order(false, line('100')));
     expect(again.alreadyExisted).toBe(false);
-    expect(await onHand(item)).toBe(0);
   });
 
-  it('will not cancel an order already checked out', async () => {
-    await hold('100', 5, { shop: SHOP_VARIANT });
+  it('returns stock a pickup took under the old way when cancelled', async () => {
+    const item = await hold('100', 3);
     const made = await service.create(sourceId, order(false, line('100')));
-    await shopConnector.completeDraftOrder!(ctx, 'draft-1');
+    // As 0.16.10 left it: the sale in the ledger while the draft was still open.
+    await inventory.applySaleFromChannel(item, null, 1, { orderReference: ORDER });
+    await syncEvents.record({
+      direction: 'inbound',
+      channelInstanceId: sourceId,
+      entityType: 'order',
+      entityId: 'old-key',
+      operation: 'sale',
+      outcome: 'ok',
+      payload: { pickup: ORDER, taken: 1 },
+    });
+    const stored = await prisma.pickupOrder.findFirstOrThrow();
+    const lines = JSON.parse(stored.lines) as Array<Record<string, unknown>>;
+    await prisma.pickupOrder.update({
+      where: { id: stored.id },
+      data: { lines: JSON.stringify([{ ...lines[0], recorded: true, saleKey: 'old-key' }]) },
+    });
+
+    await service.cancel(sourceId, made.pickup.id);
+
+    expect(await onHand(item)).toBe(3);
+  });
+
+  it('takes what there is and raises an oversell when the card sold meanwhile', async () => {
+    const item = await hold('100', 2);
+    await service.create(sourceId, order(false, line('100', 2)));
+    await inventory.adjustQuantityOnHand(item, -1, { reason: 'manual' });
+
+    await checkOut('draft-1');
+    await service.listOpen(sourceId);
+
+    expect(await onHand(item)).toBe(0);
+    const alerts = await prisma.alert.findMany({ where: { kind: 'oversell' } });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]!.title).toContain('Product 100');
+  });
+
+  it('will not cancel an order already checked out, and takes its stock then', async () => {
+    const item = await hold('100', 5, { shop: SHOP_VARIANT });
+    const made = await service.create(sourceId, order(false, line('100')));
+    await checkOut('draft-1');
 
     await expect(service.cancel(sourceId, made.pickup.id)).rejects.toThrow('already been checked');
+    expect(await onHand(item)).toBe(4);
   });
 
   it('creates a listing for a single the shop lacks when prepaid', async () => {
@@ -363,18 +480,24 @@ describeDb('pickup orders', () => {
       { externalListingId: SHOP_VARIANT, quantity: 1, unitPrice: 100 },
       { title: 'Product 200 - Near Mint', quantity: 1, unitPrice: 100 },
     ]);
-    // Held all the same: the stock is taken whatever the line looks like.
+    expect(await onHand(single)).toBe(3);
+    expect(await onHand(box)).toBe(5);
+
+    await checkOut('draft-1');
+    await service.listOpen(sourceId);
+
+    // Taken whatever the line looks like.
     expect(await onHand(single)).toBe(2);
     expect(await onHand(box)).toBe(4);
   });
 
   it('warns when the counter would charge or show something else', async () => {
-    await hold('300', 1, { shop: SHOP_VARIANT, condition: 'SEALED' });
-    live.set(SHOP_VARIANT, { quantity: 1, price: 150 });
+    await hold('300', 0, { shop: SHOP_VARIANT, condition: 'SEALED' });
+    live.set(SHOP_VARIANT, { quantity: 0, price: 150 });
 
     const preview = await service.preview(sourceId, order(false, sealed('300')));
     expect(preview.lines[0]!.note).toContain('$1.50, not $1.00');
-    expect(preview.lines[0]!.note).toContain('Shopify will show 0');
+    expect(preview.lines[0]!.note).toContain('Shopify shows 0');
 
     // A prepaid draft is completed by the hub, so neither matters.
     const prepaid = await service.preview(sourceId, order(true, sealed('300')));

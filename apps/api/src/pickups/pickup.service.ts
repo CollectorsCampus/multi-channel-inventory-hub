@@ -1,14 +1,16 @@
-import { createHash } from 'node:crypto';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { hasCapability, type DraftOrderState, type SaleEvent } from '@hub/connector-sdk';
-import { parseMoneyToCents, saleKey, TCGPLAYER_CONNECTOR_KEY } from '@hub/connector-tcgplayer';
+import { hasCapability, type DraftOrderState } from '@hub/connector-sdk';
+import { parseMoneyToCents, TCGPLAYER_CONNECTOR_KEY } from '@hub/connector-tcgplayer';
 import { decodeJsonObject } from '@hub/db';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChannelContextFactory, type ResolvedChannel } from '../connectors/channel-context.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { ListingCreationService, isVariedCondition } from '../listings/listing-creation.service';
+// Value imports, not `import type`: Nest reads them to inject (rule 7).
+import { AlertsService } from '../sync/alerts.service';
 import { SyncEventService } from '../sync/sync-event.service';
 import { appliedSaleWhere } from '../sync/applied-sale';
+import { completePickup, type PickupDeps } from './pickup-sales';
 import {
   dimensionsFromName,
   draftsOf,
@@ -30,9 +32,9 @@ import {
  * draft is completed here, so every line can be a listing.
  *
  * The order: a record first (so a second click cannot make a second draft), then
- * any missing single listings, the draft, the sales, and last — for a prepaid
- * order — completing the draft. Sales are recorded before completion so the
- * shop's order webhook always finds them and does not count them again.
+ * any missing single listings, the draft, and — for a prepaid order —
+ * completing it. **No stock moves until the shop order is checked out**
+ * (`completePickup`): a draft is only an intention to sell.
  */
 
 export interface PickupLineInput {
@@ -56,6 +58,7 @@ export interface PickupPreviewLine {
   name: string;
   quantity: number;
   unitPrice: number;
+  productId: string;
   kind: PickupLineKind;
   /** Why it is a custom item, or what the operator should know. */
   note?: string;
@@ -86,10 +89,7 @@ export interface PickupResult {
 const STALE_CREATING_MS = 2 * 60_000;
 
 interface ResolvedLine extends PickupPreviewLine {
-  productId: string;
   shopListingId?: string;
-  sourceAllocationId?: string;
-  sourceListingId?: string;
 }
 
 type Shop = ResolvedChannel & { id: string };
@@ -104,18 +104,23 @@ export class PickupService {
     private readonly inventory: InventoryService,
     private readonly listings: ListingCreationService,
     private readonly syncEvents: SyncEventService,
+    private readonly alerts: AlertsService,
   ) {}
+
+  private get deps(): PickupDeps {
+    return {
+      prisma: this.prisma,
+      inventory: this.inventory,
+      syncEvents: this.syncEvents,
+      alerts: this.alerts,
+    };
+  }
 
   /** What each line would become. Reads only. */
   async preview(sourceChannelId: string, input: PickupInput & { prepaid?: boolean }) {
     await this.requireSource(sourceChannelId);
     const shop = await this.shopChannel();
-    const lines = await this.resolveLines(
-      sourceChannelId,
-      shop,
-      input.lines,
-      input.prepaid ?? false,
-    );
+    const lines = await this.resolveLines(shop, input.lines, input.prepaid ?? false);
     const existing = await this.prisma.pickupOrder.findUnique({
       where: {
         sourceChannelInstanceId_orderNumber: {
@@ -141,7 +146,7 @@ export class PickupService {
     await this.requireSource(sourceChannelId);
     const shop = await this.shopChannel();
     const { orderNumber, prepaid } = input;
-    const lines = await this.resolveLines(sourceChannelId, shop, input.lines, prepaid);
+    const lines = await this.resolveLines(shop, input.lines, prepaid);
 
     const claimed = await this.claim(sourceChannelId, shop.id, orderNumber, prepaid);
     if (!claimed.fresh) {
@@ -200,37 +205,20 @@ export class PickupService {
       },
     });
 
-    for (const [index, line] of lines.entries()) {
-      if (!line.inventoryItemId) continue;
-      try {
-        const sale = await this.recordSale(sourceChannelId, orderNumber, line);
-        stored[index] = { ...stored[index]!, recorded: true, saleKey: sale.key };
-        if (sale.note) warnings.push(`${line.name}: ${sale.note}`);
-      } catch (error) {
-        warnings.push(
-          `${line.name}: stock was not adjusted (${(error as Error).message}). Adjust it by hand.`,
-        );
-      }
-    }
-
-    let pickup = await this.prisma.pickupOrder.update({
-      where: { id },
-      data: { lines: JSON.stringify(stored) },
-    });
-
+    let status = 'open';
     if (prepaid) {
       try {
         const done = await shop.connector.completeDraftOrder!(shop.ctx, draft.draftOrderId);
-        pickup = await this.prisma.pickupOrder.update({
-          where: { id },
-          data: { status: 'completed', ...(done.orderId ? { shopOrderId: done.orderId } : {}) },
-        });
+        // Paid and on the shop's books, which is when the stock comes off.
+        warnings.push(...(await completePickup(this.deps, id, done.orderId)));
+        status = 'completed';
       } catch (error) {
         warnings.push(
           `Draft ${draft.name} was created but not completed: ${(error as Error).message}`,
         );
       }
     }
+    const pickup = await this.prisma.pickupOrder.findUniqueOrThrow({ where: { id } });
 
     this.logger.log(
       `Pickup ${orderNumber}: draft ${draft.name}, ${lines.length} line(s), ` +
@@ -238,7 +226,12 @@ export class PickupService {
     );
 
     return {
-      pickup: { ...summarise(pickup), ...(draft.adminUrl ? { adminUrl: draft.adminUrl } : {}) },
+      pickup: {
+        ...summarise(pickup),
+        // The order webhook may still be taking the stock; it is checked out.
+        status,
+        ...(draft.adminUrl ? { adminUrl: draft.adminUrl } : {}),
+      },
       alreadyExisted: false,
       lines: lines.map(present),
       warnings,
@@ -249,7 +242,10 @@ export class PickupService {
   async listOpen(sourceChannelId: string): Promise<PickupSummary[]> {
     await this.requireSource(sourceChannelId);
     const open = await this.prisma.pickupOrder.findMany({
-      where: { sourceChannelInstanceId: sourceChannelId, status: 'open' },
+      where: {
+        sourceChannelInstanceId: sourceChannelId,
+        status: { in: ['open', 'completing'] },
+      },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
@@ -264,12 +260,12 @@ export class PickupService {
       const original = mine.find((d) => d.draftOrderId === pickup.draftOrderId);
       const done = mine.find((d) => d.status === 'completed');
       if (done) {
-        await this.markCheckedOut(pickup.id, done);
+        await completePickup(this.deps, pickup.id, done.orderId);
         // A copy was rung up, so the one the hub made is left over.
         if (original?.status === 'open') await this.deleteQuietly(shop, original);
         continue;
       }
-      // A deleted draft stays listed: its stock is still taken until cancelled.
+      // A deleted draft stays listed until cancelled, so it is not forgotten.
       stillOpen.push({
         ...summarise(pickup),
         ...(original?.adminUrl ? { adminUrl: original.adminUrl } : {}),
@@ -278,7 +274,10 @@ export class PickupService {
     return stillOpen;
   }
 
-  /** The customer never came: delete the draft and put the stock back. */
+  /**
+   * The customer never came: delete the draft. Stock is only returned for a
+   * pickup made when drafting still took it.
+   */
   async cancel(
     sourceChannelId: string,
     pickupId: string,
@@ -296,7 +295,7 @@ export class PickupService {
     const drafts = draftsOf(pickup, await this.draftsFor(shop, [pickup]));
     const done = drafts.find((d) => d.status === 'completed');
     if (done) {
-      await this.markCheckedOut(pickup.id, done);
+      await completePickup(this.deps, pickup.id, done.orderId);
       throw new BadRequestException(
         'This order has already been checked out, so there is nothing to cancel here.',
       );
@@ -307,8 +306,12 @@ export class PickupService {
     }
 
     const warnings: string[] = [];
-    for (const line of readLines(pickup.lines)) {
-      if (!line.recorded || !line.saleKey) continue;
+    const taken = new Map(
+      readLines(pickup.lines).flatMap((line) =>
+        line.recorded && line.saleKey ? [[line.saleKey, line] as const] : [],
+      ),
+    );
+    for (const line of taken.values()) {
       try {
         const restored = await this.reverseSale(pickup.orderNumber, line, actorUserId);
         if (!restored) {
@@ -340,13 +343,6 @@ export class PickupService {
     );
     const tagged = await shop.connector.findDraftOrders!(shop.ctx, { tag: PICKUP_TAG });
     return [...originals, ...tagged];
-  }
-
-  private async markCheckedOut(pickupId: string, draft: DraftOrderState): Promise<void> {
-    await this.prisma.pickupOrder.update({
-      where: { id: pickupId },
-      data: { status: 'completed', ...(draft.orderId ? { shopOrderId: draft.orderId } : {}) },
-    });
   }
 
   /** Tidying up: a failure leaves a stray draft, which costs nothing. */
@@ -401,7 +397,6 @@ export class PickupService {
   }
 
   private async resolveLines(
-    sourceId: string,
     shop: Shop,
     input: readonly PickupLineInput[],
     prepaid: boolean,
@@ -443,8 +438,8 @@ export class PickupService {
             id: true,
             quantityOnHand: true,
             allocations: {
-              where: { channelInstanceId: { in: [sourceId, shopId] } },
-              select: { id: true, channelInstanceId: true, externalListingId: true },
+              where: { channelInstanceId: shopId },
+              select: { channelInstanceId: true, externalListingId: true },
             },
           },
         },
@@ -475,15 +470,12 @@ export class PickupService {
       if (!sku) return custom('Not in the hub.');
 
       const allocations = sku.inventory!.allocations;
-      const source = allocations.find((a) => a.channelInstanceId === sourceId);
-      const listed = allocations.find((a) => a.channelInstanceId === shopId && a.externalListingId);
+      const listed = allocations.find((a) => a.externalListingId);
       const held: ResolvedLine = {
         ...base,
         kind: 'listed',
         inventoryItemId: sku.inventoryItemId,
         onHand: sku.inventory!.quantityOnHand,
-        ...(source ? { sourceAllocationId: source.id } : {}),
-        ...(source?.externalListingId ? { sourceListingId: source.externalListingId } : {}),
       };
 
       const single = isVariedCondition(sku.condition);
@@ -508,7 +500,7 @@ export class PickupService {
   /**
    * What the counter could trip over on a line that is a listing: the copy it
    * loads charges the shop's price, and POS may not add what the shop shows as
-   * sold out once this order has been taken off.
+   * sold out.
    */
   private async noteCounterRisks(shop: Shop, lines: ResolvedLine[]): Promise<void> {
     const listed = lines.filter((line) => line.shopListingId);
@@ -536,11 +528,9 @@ export class PickupService {
             `${dollars(line.unitPrice)}. Change it at the counter.`,
         );
       }
-      const left = state.quantity - line.quantity;
-      if (left < line.quantity) {
+      if (state.quantity < line.quantity) {
         notes.push(
-          `Shopify will show ${Math.max(left, 0)} after this, so POS may not add it. ` +
-            'Check the cart.',
+          `Shopify shows ${Math.max(state.quantity, 0)}, so POS may not add it. Check the cart.`,
         );
       }
       if (notes.length > 0) line.note = notes.join(' ');
@@ -612,72 +602,6 @@ export class PickupService {
     }
   }
 
-  private async recordSale(
-    sourceId: string,
-    orderNumber: string,
-    line: ResolvedLine,
-  ): Promise<{ key: string; note?: string }> {
-    // The pull sheet's own key when the item is linked on TCGPlayer, so sending
-    // one later records nothing. Without a link no pull sheet can move it.
-    const key = line.sourceListingId
-      ? saleKey(orderNumber, line.sourceListingId)
-      : createHash('sha256')
-          .update(`pickup:${orderNumber}:${line.inventoryItemId}`)
-          .digest('hex')
-          .slice(0, 40);
-
-    const already = await this.prisma.syncEvent.findFirst({
-      where: appliedSaleWhere(key),
-      select: { id: true },
-    });
-    if (already) return { key };
-
-    const sale: SaleEvent = {
-      type: 'sale',
-      externalListingId: line.sourceListingId ?? `tcgplayer-product:${line.productId}`,
-      quantity: line.quantity,
-      orderReference: orderNumber,
-      externalEventId: key,
-    };
-    const syncEventId = await this.syncEvents.begin({
-      direction: 'inbound',
-      channelInstanceId: sourceId,
-      entityType: 'order',
-      entityId: key,
-      operation: 'sale',
-      payload: sale,
-    });
-
-    try {
-      const outcome = await this.inventory.applySaleFromChannel(
-        line.inventoryItemId!,
-        line.sourceAllocationId ?? null,
-        line.quantity,
-        { orderReference: orderNumber },
-      );
-      const short = outcome.conflicts.find((c) => c.code === 'oversell_on_hand')?.shortfall ?? 0;
-      await this.syncEvents.finish(syncEventId, outcome.conflicts.length ? 'conflict' : 'ok', {
-        payload: {
-          sale,
-          pickup: orderNumber,
-          inventoryItemId: line.inventoryItemId,
-          taken: line.quantity - short,
-          quantityOnHand: outcome.ledger.quantityOnHand,
-          conflicts: outcome.conflicts,
-        },
-      });
-      return {
-        key,
-        ...(short > 0
-          ? { note: `the hub showed ${line.quantity - short} on hand. Check the count.` }
-          : {}),
-      };
-    } catch (error) {
-      await this.syncEvents.finish(syncEventId, 'error', { detail: (error as Error).message });
-      throw error;
-    }
-  }
-
   /** Undo a sale this pickup recorded. False when something else recorded it. */
   private async reverseSale(
     orderNumber: string,
@@ -714,6 +638,7 @@ function dollars(cents: number): string {
 
 function present(line: ResolvedLine): PickupPreviewLine {
   return {
+    productId: line.productId,
     name: line.name,
     quantity: line.quantity,
     unitPrice: line.unitPrice,

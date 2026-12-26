@@ -69,8 +69,9 @@ export const CAPABILITIES = [
    *
    * The connector also has to complete, delete and read back those drafts
    * (`completeDraftOrder`, `deleteDraftOrder`, `getDraftOrders`,
-   * `findDraftOrders`), and the registry checks for all five: a draft nobody can
-   * ask about would be counted twice the moment it became an order.
+   * `findDraftOrders`, `describeOrder`), and the registry checks for all six: a
+   * draft nobody can ask about, or an order nobody can tie to one, would never
+   * have its stock taken.
    */
   'orders.draft',
 

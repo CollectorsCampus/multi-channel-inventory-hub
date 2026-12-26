@@ -82,7 +82,8 @@ step instead of four.
 1. Open the order in TCGPlayer's seller portal and click the extension, then **Make pickup
    order from this page**.
 2. Check what each line matched. A line that should be a listing but shows as a custom item
-   can be linked in the hub, then **Check again**.
+   can be linked in the hub, then **Check again**. **Remove** anything that is not on the shelf; it
+   is left off the draft, and nothing is taken off stock for it.
 3. Choose **Paid online** or **Pay in store** — already chosen if you came from the orders
    list, which is where TCGPlayer shows it — and **Create draft order**.
 
@@ -96,19 +97,21 @@ not show a draft that an app created:
 2. In POS, open the **copy** from the order drafts, with the Channel filter set to _Admin_.
 3. Check the cart against the draft, then take payment.
 
-Always ring up the copy. A cart built by hand takes the stock a second time.
+Always ring up the copy. The hub does not recognise a cart built by hand, so the singles on it
+never come off stock.
 
 On a pay-in-store draft **singles are custom items**, at TCGPlayer's price: POS would not load
 a sold-out single. **Sealed product keeps its listing**, and the preview says when the counter
 needs care: the copy charges the shop's price if it differs from TCGPlayer's, and POS may not
 add something the shop shows as sold out.
 
-If nobody comes, **Cancel** it from _Pickup orders_: that deletes the draft and any copy of it,
-and returns the stock.
+**Stock comes off when the order is checked out**, not when the draft is made: at once for a
+prepaid order, and when the copy is paid for a pay-in-store one. Until then it is still for sale
+in the shop. The hub takes what is on the pickup, so if the customer leaves something behind at
+the counter, add it back in the hub. A pull sheet listing a pickup order is left alone.
 
-The sale is recorded when the draft is made, so checking it out later, or sending a pull sheet
-that lists the same order, does not take the stock a second time. Anything that cannot be
-matched is a custom item.
+If nobody comes, **Cancel** it from _Pickup orders_: that deletes the draft and any copy of it.
+Anything that cannot be matched is a custom item.
 
 The extension reads the order number and the products table only, when you click. From the
 orders list it notes each order number and whether the buyer paid. It never reads a name or

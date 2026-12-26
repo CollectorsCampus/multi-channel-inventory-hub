@@ -5,6 +5,15 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **A pickup order takes stock when it is checked out**, not when the draft is made. A prepaid order is checked out at once; a pay-in-store one when its copy is paid, which the hub learns from the order webhook (orders of custom items alone included) or from the Pickup orders list. Until then the item is still for sale in the shop, and one sold meanwhile raises an oversell alert.
+- A pull sheet listing a pickup order no longer records its sales; the pickup does.
+
+### Added
+
+- **Remove** lines in the pickup preview, for what is not on the shelf.
+
 ## [0.16.10] — 2026-12-25
 
 Pay-in-store pickups that work with the counter. No migration.

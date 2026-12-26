@@ -382,6 +382,15 @@ export interface SaleEvent {
   orderAttributes?: Record<string, string>;
 }
 
+/**
+ * Which order a webhook is about, apart from what it sold. An order made of
+ * custom items alone has no {@link SaleEvent}, yet may still matter.
+ */
+export interface OrderReference {
+  externalOrderId: string;
+  attributes?: Record<string, string>;
+}
+
 export interface ListingRemovedEvent {
   type: 'listing_removed';
   externalListingId: string;

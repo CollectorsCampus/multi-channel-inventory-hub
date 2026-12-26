@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.13] — 2026-12-26
+
+Pickup orders use the shop's listings for singles. No migration.
+
 ### Changed
 
 - **Pay-in-store pickup orders use the shop's listings for singles again**, as prepaid ones do; a custom item is only for what the hub or the shop does not have. A single in stock is put on sale when the draft is made, because POS does not add a draft product. A copy of the draft charges the shop's price, and the preview says which lines differ from TCGPlayer's.

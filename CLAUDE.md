@@ -1625,8 +1625,9 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#218** is on `main` and released as **v0.16.9**, which carries one
-migration (`pickup_orders`). 0.16.9 turns a **TCGPlayer Pro in-store pickup order into a
+None. Everything through **#220** is on `main` and released as **v0.16.10**, which has no
+migration and builds pay-in-store drafts for the counter (below). 0.16.9 (#218, one migration,
+`pickup_orders`) turned a **TCGPlayer Pro in-store pickup order into a
 Shopify draft order** from the browser extension (`apps/api/src/pickups/`). Facts worth not
 re-deriving:
 
@@ -1647,7 +1648,7 @@ re-deriving:
   ring up the copy. A copy keeps tags and attributes but **resets listing prices**, and the
   operator's sold-out singles (unpublished, 0 stock) would not load. So on a pay-in-store
   draft **singles are custom items** and sealed keeps its listing, with a warning when price
-  or stock could trip up the counter — the operator's choice. After 0.16.9, not yet released.
+  or stock could trip up the counter — the operator's choice. Released in 0.16.10.
 - **Proven on the live store** (2026-12-25): ringing up a copied draft in POS marks the copy
   completed with its order, which is what the hub reads. A copy keeps tags and attributes.
 - **Unproven**: the hub creating a draft on the live store, and whether POS adds a published
@@ -1679,7 +1680,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.10 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.11 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy

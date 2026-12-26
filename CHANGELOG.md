@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.10] — 2026-12-25
+
+Pay-in-store pickups that work with the counter. No migration.
+
 ### Changed
 
 - **Pay-in-store pickup orders** are built for how the counter can actually open them. Shopify POS does not show a draft an app created, so staff duplicate it in the admin and load the copy. A copy resets listing prices and POS would not load a sold-out single, so singles are now custom items at TCGPlayer's price; sealed product keeps its listing, with a warning when the shop's price or stock could trip up the counter. Prepaid orders are unchanged.

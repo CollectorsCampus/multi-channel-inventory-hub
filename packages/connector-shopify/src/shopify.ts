@@ -30,6 +30,7 @@ import type {
   UpdateQuantityRequest,
   CreateDraftOrderRequest,
   DraftOrderState,
+  OrderReference,
 } from '@hub/connector-sdk';
 import {
   createShopifyClient,
@@ -668,13 +669,8 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       if (!order?.line_items?.length) return [];
 
       const orderId = String(order.admin_graphql_api_id ?? order.id ?? '');
-      const externalOrderId =
-        order.admin_graphql_api_id ?? (order.id ? `gid://shopify/Order/${order.id}` : undefined);
-      const orderAttributes = Object.fromEntries(
-        (order.note_attributes ?? [])
-          .filter((a) => typeof a.name === 'string' && typeof a.value === 'string')
-          .map((a) => [a.name as string, a.value as string]),
-      );
+      const externalOrderId = orderGid(order);
+      const orderAttributes = noteAttributes(order);
       const occurredAt = order.created_at ? new Date(order.created_at) : undefined;
 
       const events: NormalizedEvent[] = [];
@@ -704,6 +700,19 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       return events;
     },
 
+    describeOrder(_ctx: Ctx, rawBody: Buffer): OrderReference | null {
+      const order = JSON.parse(rawBody.toString('utf8')) as ShopifyOrder;
+      // Every order has lines; a product webhook has none, though it has an id.
+      if (!order?.line_items?.length) return null;
+      const externalOrderId = orderGid(order);
+      if (!externalOrderId) return null;
+      const attributes = noteAttributes(order);
+      return {
+        externalOrderId,
+        ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+      };
+    },
+
     // -----------------------------------------------------------------------
     // Draft orders
     // -----------------------------------------------------------------------
@@ -712,9 +721,8 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
      * A sale taken on a marketplace, waiting to be collected here.
      *
      * The quoted price is applied to every line, listing or custom, so the
-     * counter charges what the customer was told. No stock is reserved: the hub
-     * has already recorded the sale and pushed the lower quantity, so a
-     * reservation would hold the same units twice.
+     * counter charges what the customer was told. No stock is reserved, and the
+     * hub takes none until the order is checked out.
      *
      * Needs `write_draft_orders`, beyond the scopes the rest of the connector
      * uses.
@@ -1747,6 +1755,18 @@ async function draftCall<T>(call: () => Promise<T>): Promise<T> {
     }
     throw error;
   }
+}
+
+function orderGid(order: ShopifyOrder): string | undefined {
+  return order.admin_graphql_api_id ?? (order.id ? `gid://shopify/Order/${order.id}` : undefined);
+}
+
+function noteAttributes(order: ShopifyOrder): Record<string, string> {
+  return Object.fromEntries(
+    (order.note_attributes ?? [])
+      .filter((a) => typeof a.name === 'string' && typeof a.value === 'string')
+      .map((a) => [a.name as string, a.value as string]),
+  );
 }
 
 function draftState(ctx: Ctx, node: DraftOrderNode): DraftOrderState {

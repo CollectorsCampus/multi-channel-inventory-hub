@@ -13,6 +13,7 @@ import {
   applySale,
   computeAllListedQuantities,
   computePool,
+  sumFixedPartitions,
   validateLedger,
   type AllocationView,
   type LedgerIssue,
@@ -826,6 +827,56 @@ export class InventoryService {
     options: { reason?: string; note?: string; actorUserId?: string } = {},
   ): Promise<MutationOutcome> {
     return this.mutate(inventoryItemId, (ledger) => {
+      const delta = quantityOnHand - ledger.quantityOnHand;
+      return {
+        next: { ...ledger, quantityOnHand },
+        movement:
+          delta === 0
+            ? undefined
+            : {
+                delta,
+                reason: options.reason ?? 'adjustment',
+                note: options.note,
+                actorUserId: options.actorUserId,
+              },
+      };
+    });
+  }
+
+  /**
+   * Set how many are for sale — a count taken from a marketplace, which never
+   * knew about the reserve or another channel's fixed share. Those stay as they
+   * are and on hand moves to suit, so asking twice changes nothing more.
+   */
+  async setQuantityForSale(
+    inventoryItemId: string,
+    quantity: number,
+    options: {
+      channelInstanceId?: string;
+      reason?: string;
+      note?: string;
+      actorUserId?: string;
+    } = {},
+  ): Promise<MutationOutcome> {
+    return this.mutate(inventoryItemId, (ledger, current) => {
+      const own = current.allocations.find(
+        (a) => a.channelInstanceId === options.channelInstanceId,
+      );
+      if (own?.mode === 'fixed') {
+        throw new BadRequestException(
+          'This channel has a fixed share of the item. Change it on the item page.',
+        );
+      }
+      const cap = own?.maxQuantity ?? null;
+      if (cap !== null && (computePool(ledger) > cap || quantity > cap)) {
+        throw new BadRequestException(
+          `This channel is capped at ${cap}, so its count does not say how many there are. ` +
+            'Change On hand on the item page.',
+        );
+      }
+
+      const quantityOnHand =
+        quantity + ledger.reserveQuantity + sumFixedPartitions(ledger.allocations);
       const delta = quantityOnHand - ledger.quantityOnHand;
       return {
         next: { ...ledger, quantityOnHand },

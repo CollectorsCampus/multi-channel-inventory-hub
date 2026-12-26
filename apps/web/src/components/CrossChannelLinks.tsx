@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useChannels, type Channel } from '../api/channels';
-import { formatPrice, useSetLedgerQuantity } from '../api/inventory';
+import { formatPrice, useSetForSale } from '../api/inventory';
 import {
   useCrossLink,
   useLinkItem,
@@ -112,7 +112,7 @@ function CrossLinkResult({
   fromLabel: string;
 }) {
   const link = useLinkItem(report.channel.id);
-  const setQuantity = useSetLedgerQuantity();
+  const setQuantity = useSetForSale();
   const [keepListingCount, setKeepListingCount] = useState(true);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [picked, setPicked] = useState<Record<string, number>>({});
@@ -129,13 +129,17 @@ function CrossLinkResult({
         ? row.listings[picked[row.inventoryItemId]!]
         : undefined;
 
-  const onHandOf = (row: CrossLinkRow) => counts[row.inventoryItemId] ?? row.onHand;
+  const forSaleOf = (row: CrossLinkRow) => counts[row.inventoryItemId] ?? row.forSale;
+  // The listing shows no more than is on hand, so the extra is probably what
+  // the hub holds back. Linking should lower the listing, not raise the count.
+  const listsHeld = (row: CrossLinkRow, quantity: number) =>
+    quantity > forSaleOf(row) && quantity <= forSaleOf(row) + (row.onHand - row.forSale);
   const open = report.rows.filter((row) => done[row.inventoryItemId] === undefined);
   const tickable = open.filter((row) => choiceFor(row) !== undefined);
   const queue = tickable.filter((row) => selected.has(row.inventoryItemId));
   const changes = queue.filter((row) => {
     const quantity = choiceFor(row)!.quantity;
-    return quantity !== undefined && quantity !== onHandOf(row);
+    return quantity !== undefined && quantity !== forSaleOf(row) && !listsHeld(row, quantity);
   });
   const running = progress !== null;
   const allTicked = tickable.length > 0 && queue.length === tickable.length;
@@ -161,7 +165,12 @@ function CrossLinkResult({
       const listing = choiceFor(row)!;
       try {
         const there = listing.quantity;
-        if (keepListingCount && there !== undefined && there !== onHandOf(row)) {
+        if (
+          keepListingCount &&
+          there !== undefined &&
+          there !== forSaleOf(row) &&
+          !listsHeld(row, there)
+        ) {
           if (there < 0) {
             // Oversold on the storefront. The hub cannot hold a negative count,
             // and linking would push its 0 there — so leave it for a person.
@@ -172,7 +181,7 @@ function CrossLinkResult({
           // First, so the link that follows pushes the number already there.
           await setQuantity.mutateAsync({
             id: row.inventoryItemId,
-            quantityOnHand: there,
+            quantity: there,
             note: `Counted from ${label} listing ${listing.externalListingId} when linking`,
           });
           setCounts((prev) => ({ ...prev, [row.inventoryItemId]: there }));
@@ -246,16 +255,16 @@ function CrossLinkResult({
               <th>Hub item</th>
               <th>Listing</th>
               <th className="num">Listing shows</th>
-              <th className="num">Hub on hand</th>
+              <th className="num">For sale in hub</th>
             </tr>
           </thead>
           <tbody>
             {report.rows.map((row) => {
               const linkedTo = done[row.inventoryItemId];
               const choice = choiceFor(row);
-              const onHand = onHandOf(row);
+              const forSale = forSaleOf(row);
               const differs =
-                choice?.quantity !== undefined && choice.quantity !== onHand && !linkedTo;
+                choice?.quantity !== undefined && choice.quantity !== forSale && !linkedTo;
               return (
                 <tr key={row.inventoryItemId}>
                   <td className="check-col">
@@ -309,8 +318,14 @@ function CrossLinkResult({
                   </td>
                   <td className="num">{choice?.quantity ?? '—'}</td>
                   <td className="num">
-                    {onHand}
-                    {differs && <span className="cell-sub severity-warning">differs</span>}
+                    {forSale}
+                    {differs && (
+                      <span className="cell-sub severity-warning">
+                        {listsHeld(row, choice.quantity!)
+                          ? 'includes held stock — will be lowered'
+                          : 'differs'}
+                      </span>
+                    )}
                   </td>
                 </tr>
               );

@@ -1638,11 +1638,20 @@ re-deriving:
 - **Prepaid and pay-in-store drafts go under two different customers**, set on the Shopify
   channel: TCGPlayer collects the tax on a prepaid order, and a tax-exempt customer on a
   counter sale would charge none. A draft under an exempt customer cannot be made taxable.
-- **The sale is recorded when the draft is made**, under the pull sheet's own key where the
-  item is linked on TCGPlayer. Completing a draft makes Shopify decrement as well, so the
-  inbound worker recognises the order, records nothing and re-pushes the quantity. A cart
-  built by hand at the counter counts the stock twice.
-- **No inventory reservation on the draft**: the lowered quantity is the hold.
+- **Stock comes off when the shop order is checked out, never at draft time** (operator's
+  rule, after 0.16.10, not yet released). `pickup-sales.ts` `completePickup` is the only
+  writer: it claims the pickup (`completing`) because the webhook and the pickup list can both
+  notice, then records one sale per item under the pull sheet's own key where linked on
+  TCGPlayer. An order of custom items alone has no sale events, so the connector's
+  `describeOrder` is how the webhook recognises it. Variant lines on the order are covered
+  (recorded by the pickup, pushed back), and a pull sheet listing a pickup order is left to
+  the pickup (`pickup-deferred` events). What staff leave off at the counter is still taken —
+  a draft's status carries no line items.
+- **No inventory reservation on the draft**, so an item stays for sale until checkout; one
+  sold meanwhile raises an oversell alert.
+- **Custom singles are a stopgap** the operator does not want long term: they mean to sync
+  singles from TCGPlayer first, then have pickup singles be real listings, created or put in
+  stock as needed.
 - **POS does not show a draft an app created** (operator's test, 2026-12-24; merchants report
   the same). A copy duplicated in the admin does load, so pay-in-store means: duplicate, then
   ring up the copy. A copy keeps tags and attributes but **resets listing prices**, and the

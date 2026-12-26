@@ -2667,6 +2667,25 @@ describe('draft orders', () => {
     expect(found!.attributes).toEqual({ tcgplayer_order: 'ABC-123' });
   });
 
+  it('names the order a webhook is about, even one of custom items alone', () => {
+    const connector = createShopifyConnector();
+    const body = Buffer.from(
+      JSON.stringify({
+        id: 5,
+        line_items: [{ id: 1, quantity: 1 }],
+        note_attributes: [{ name: 'tcgplayer_order', value: 'ABC-123' }],
+      }),
+    );
+
+    expect(connector.parseWebhook!(pickupCtx(), body)).toEqual([]);
+    expect(connector.describeOrder!(pickupCtx(), body)).toEqual({
+      externalOrderId: 'gid://shopify/Order/5',
+      attributes: { tcgplayer_order: 'ABC-123' },
+    });
+    // A product update has an id too, and is not an order.
+    expect(connector.describeOrder!(pickupCtx(), Buffer.from('{"id":7}'))).toBeNull();
+  });
+
   it('carries the order id and attributes on a sale', () => {
     const body = Buffer.from(
       JSON.stringify({

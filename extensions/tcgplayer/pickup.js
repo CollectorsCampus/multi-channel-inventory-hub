@@ -11,6 +11,13 @@ const BECOMES = {
   custom: 'Custom item',
 };
 
+// Lines left off the draft, usually because they are not on the shelf.
+const removed = new Set();
+let shown = [];
+const cents = (price) => Math.round(Number(price.replace(/[^0-9.]/g, '')) * 100);
+const keyOf = (line, unitPrice) => `${line.productId}|${line.name}|${unitPrice}`;
+const kept = () => order.lines.filter((l) => !removed.has(keyOf(l, cents(l.unitPrice))));
+
 function say(text, tone = '') {
   $('status').textContent = text;
   $('status').className = tone;
@@ -64,33 +71,58 @@ async function preview() {
     return;
   }
 
-  $('lines').replaceChildren(
-    ...result.lines.map((line) => {
-      const row = element('tr');
-      const becomes = element('td', BECOMES[line.kind]);
-      const notes = [
-        line.note,
-        line.onHand !== undefined && line.onHand < line.quantity
-          ? `The hub shows ${line.onHand} on hand.`
-          : null,
-      ].filter(Boolean);
-      for (const note of notes) becomes.append(element('div', note, 'muted'));
-      row.append(
-        element('td', line.name),
-        element('td', String(line.quantity)),
-        element('td', money(line.unitPrice)),
-        becomes,
-      );
-      return row;
-    }),
-  );
+  shown = result.lines;
+  showLines();
   $('review').hidden = false;
   say(
     paid()
       ? `Will be created on ${result.shop}.`
       : 'Choose how it is paid. Shown below as pay in store.',
   );
-  $('create').disabled = !paid();
+  allowCreate();
+}
+
+function allowCreate() {
+  $('create').disabled = !paid() || kept().length === 0;
+}
+
+function showLines() {
+  $('lines').replaceChildren(
+    ...shown.map((line) => {
+      const key = keyOf(line, line.unitPrice);
+      const off = removed.has(key);
+      const row = element('tr', undefined, off ? 'removed' : undefined);
+      const becomes = element('td', off ? 'Left off' : BECOMES[line.kind]);
+      const notes = off
+        ? []
+        : [
+            line.note,
+            line.onHand !== undefined && line.onHand < line.quantity
+              ? `The hub shows ${line.onHand} on hand.`
+              : null,
+          ].filter(Boolean);
+      for (const note of notes) becomes.append(element('div', note, 'muted'));
+      const toggle = element('button', off ? 'Put back' : 'Remove');
+      toggle.type = 'button';
+      toggle.onclick = () => {
+        if (off) removed.delete(key);
+        else removed.add(key);
+        showLines();
+        allowCreate();
+      };
+      const action = element('td');
+      // An older hub does not say which product a line is, so it cannot be left off.
+      if (line.productId) action.append(toggle);
+      row.append(
+        element('td', line.name),
+        element('td', String(line.quantity)),
+        element('td', money(line.unitPrice)),
+        becomes,
+        action,
+      );
+      return row;
+    }),
+  );
 }
 
 async function refreshOpen() {
@@ -112,7 +144,7 @@ async function refreshOpen() {
         run(async () => {
           if (
             !confirm(
-              `Cancel pickup ${pickup.orderNumber}? Its draft order, and any copy of it, is deleted and the stock is returned.`,
+              `Cancel pickup ${pickup.orderNumber}? Its draft order, and any copy of it, is deleted. Any stock it took is returned.`,
             )
           ) {
             return;
@@ -152,7 +184,7 @@ $('create').onclick = () =>
     try {
       const result = await createPickup(s, {
         orderNumber: order.orderNumber,
-        lines: order.lines,
+        lines: kept(),
         prepaid: paid() === 'yes',
       });
       $('review').hidden = true;
@@ -161,7 +193,7 @@ $('create').onclick = () =>
           ? `This order already has draft ${result.pickup.draftOrderName}.`
           : result.pickup.status === 'completed'
             ? `Order created from ${result.pickup.draftOrderName} and marked paid.`
-            : `Draft ${result.pickup.draftOrderName} is ready. Duplicate it in Shopify, then load the copy in POS.`,
+            : `Draft ${result.pickup.draftOrderName} is ready. Duplicate it in Shopify, then load the copy in POS. Stock comes off when it is paid.`,
         'ok',
       );
       if (result.pickup.status === 'open' && result.pickup.adminUrl) {

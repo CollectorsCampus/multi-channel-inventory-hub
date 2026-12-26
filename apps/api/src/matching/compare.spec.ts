@@ -38,6 +38,7 @@ const held = (over: Partial<CatalogEntry['held'][number]> = {}) => ({
   printing: 'NORMAL',
   language: 'EN',
   onHand: 4,
+  forSale: 4,
   linkedListingId: null,
   ...over,
 });
@@ -58,6 +59,41 @@ const run = (input: {
   });
 
 describe('compareListings', () => {
+  it('compares with what is for sale, not with what is on hand', () => {
+    const reserved: LinkedAllocation = {
+      externalListingId: '9000001',
+      inventoryItemId: 'inv-1',
+      name: 'Phantasmal Flames Booster Bundle',
+      setName: 'ME02: Phantasmal Flames',
+      condition: 'SEALED',
+      onHand: 5,
+      forSale: 4,
+      settable: true,
+      alsoOn: [],
+    };
+
+    // Four listed, five on hand with one reserved: nothing is wrong.
+    expect(run({ linked: [reserved] }).rows[0]).toMatchObject({
+      quantityDiffers: false,
+      likelySold: false,
+    });
+  });
+
+  it('does not call a reserved-only item missing from the file', () => {
+    const item: LedgerItem = {
+      inventoryItemId: 'inv-9',
+      name: 'Held back',
+      setName: null,
+      game: null,
+      condition: 'SEALED',
+      onHand: 1,
+      forSale: 0,
+      linkedListingId: null,
+    };
+
+    expect(run({ listings: [], ledger: [item] }).hubOnly).toEqual([]);
+  });
+
   it('reports a listing linked by id, and whether the quantities agree', () => {
     const linked: LinkedAllocation = {
       externalListingId: '9000001',
@@ -66,6 +102,8 @@ describe('compareListings', () => {
       setName: 'ME02: Phantasmal Flames',
       condition: 'SEALED',
       onHand: 7,
+      forSale: 7,
+      settable: true,
       alsoOn: ['Collector Store (shopify)'],
     };
 
@@ -94,6 +132,8 @@ describe('compareListings', () => {
           setName: null,
           condition: 'SEALED',
           onHand: 1,
+          forSale: 1,
+          settable: true,
           alsoOn: [],
         },
       ],
@@ -118,6 +158,8 @@ describe('compareListings', () => {
           setName: null,
           condition: 'SEALED',
           onHand: 4,
+          forSale: 4,
+          settable: true,
           alsoOn: [],
         },
       ],
@@ -135,6 +177,7 @@ describe('compareListings', () => {
         kind: 'inventory',
         inventoryItemId: 'inv-1',
         onHand: 4,
+        forSale: 4,
         evidence: 'name-and-set',
       }),
     ]);
@@ -222,6 +265,8 @@ describe('compareListings', () => {
         game: null,
         condition: 'SEALED',
         onHand: 2,
+        forSale: 2,
+        settable: true,
         linkedListingId: null,
       },
       // Linked to a listing that is not in this file — gone from TCGPlayer.
@@ -232,6 +277,8 @@ describe('compareListings', () => {
         game: null,
         condition: 'SEALED',
         onHand: 1,
+        forSale: 1,
+        settable: true,
         linkedListingId: '7777',
       },
       // Linked to a listing that *is* in the file: accounted for.
@@ -242,6 +289,8 @@ describe('compareListings', () => {
         game: null,
         condition: 'SEALED',
         onHand: 3,
+        forSale: 3,
+        settable: true,
         linkedListingId: '9000001',
       },
       // No stock: nothing to disagree about.
@@ -252,6 +301,8 @@ describe('compareListings', () => {
         game: null,
         condition: 'SEALED',
         onHand: 0,
+        forSale: 0,
+        settable: true,
         linkedListingId: null,
       },
     ];
@@ -275,6 +326,8 @@ describe('compareListings', () => {
           game: 'Pokemon',
           condition: 'SEALED',
           onHand: 4,
+          forSale: 4,
+          settable: true,
           linkedListingId: null,
         },
       ],

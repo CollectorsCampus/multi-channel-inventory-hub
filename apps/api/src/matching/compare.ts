@@ -60,6 +60,8 @@ export interface HeldItem {
   printing: string;
   language: string;
   onHand: number;
+  /** On hand less the reserve and other channels' fixed shares. */
+  forSale: number;
   /** The listing this item is linked to on the channel being compared, if any. */
   linkedListingId: string | null;
 }
@@ -72,6 +74,13 @@ export interface LinkedAllocation {
   setName: string | null;
   condition: string;
   onHand: number;
+  /**
+   * What this channel should be listing. **This is what the file is compared
+   * with**: a reserved copy is on hand and not for sale.
+   */
+  forSale: number;
+  /** False where the channel has a fixed share or a cap, which a count cannot set. */
+  settable: boolean;
   /**
    * Other channels this item drives a listing on. A count set from this file
    * is pushed to every one of them, so the operator is told before, not after.
@@ -87,6 +96,7 @@ export interface LedgerItem {
   game: string | null;
   condition: string;
   onHand: number;
+  forSale: number;
   linkedListingId: string | null;
 }
 
@@ -111,6 +121,7 @@ export interface CompareCandidate {
   evidence: CompareEvidence;
   inventoryItemId?: string;
   onHand?: number;
+  forSale?: number;
   attribution?: { sourceKey: string; sourceId: string };
   /**
    * Set when the held item already drives a *different* listing on this
@@ -137,12 +148,14 @@ export interface CompareRow {
     name: string;
     setName: string | null;
     onHand: number;
+    forSale: number;
+    settable: boolean;
     alsoOn: string[];
   };
-  /** For `linked`: the platform and the ledger disagree on how many there are. */
+  /** For `linked`: the platform lists a different number from what is for sale. */
   quantityDiffers?: boolean;
   /**
-   * For `linked`: the platform holds fewer than the ledger — almost always a
+   * For `linked`: the platform holds fewer than are for sale — almost always a
    * sale there the hub never heard about (an in-store kiosk sale, or a pull
    * sheet not imported). Worth fixing first when the item is also on another
    * channel, which is still offering stock that has gone.
@@ -154,7 +167,7 @@ export interface CompareRow {
 
 export interface CompareResult {
   rows: CompareRow[];
-  /** In scope, in stock here, not linked to any listing in this file, and not offered for one. */
+  /** In scope, for sale here, not linked to any listing in this file, and not offered for one. */
   hubOnly: Array<LedgerItem & { linkedElsewhere: boolean }>;
   summary: {
     rows: number;
@@ -232,10 +245,12 @@ export function compareListings(input: {
           name: link.name,
           setName: link.setName,
           onHand: link.onHand,
+          forSale: link.forSale,
+          settable: link.settable,
           alsoOn: link.alsoOn,
         },
-        quantityDiffers: link.onHand !== listing.quantity,
-        likelySold: listing.quantity < link.onHand,
+        quantityDiffers: link.forSale !== listing.quantity,
+        likelySold: listing.quantity < link.forSale,
         candidates: [],
       });
       continue;
@@ -258,7 +273,7 @@ export function compareListings(input: {
   );
 
   const hubOnly = input.ledger
-    .filter((item) => item.onHand > 0)
+    .filter((item) => item.forSale > 0)
     .filter((item) => !offered.has(item.inventoryItemId))
     .filter((item) => item.linkedListingId === null || !listedIds.has(item.linkedListingId))
     .map((item) => ({ ...item, linkedElsewhere: item.linkedListingId !== null }))
@@ -321,6 +336,7 @@ function candidatesFor(
         kind: 'inventory',
         inventoryItemId: held.inventoryItemId,
         onHand: held.onHand,
+        forSale: held.forSale,
         ...(held.linkedListingId !== null ? { alreadyLinkedTo: held.linkedListingId } : {}),
       });
     } else if (entry.attribution && listing.condition !== undefined) {

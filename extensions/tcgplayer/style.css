@@ -76,3 +76,8 @@ p label {
   display: inline-block;
   margin-right: 16px;
 }
+
+tr.removed td:not(:last-child) {
+  text-decoration: line-through;
+  opacity: 0.5;
+}

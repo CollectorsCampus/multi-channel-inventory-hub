@@ -13,6 +13,7 @@ import type {
   Ctx,
   DelistRequest,
   DraftOrderState,
+  OrderReference,
   EnumerateListingsRequest,
   ExportListingsRequest,
   ExportedFile,
@@ -253,6 +254,8 @@ export interface Connector {
    * made of a draft the hub created.
    */
   findDraftOrders?(ctx: Ctx, request: { tag: string }): Promise<DraftOrderState[]>;
+  /** The order a verified webhook is about, or null when it is not about one. */
+  describeOrder?(ctx: Ctx, rawBody: Buffer): OrderReference | null;
 
   // --- file transport (ADR 0002) -------------------------------------------
   exportListings?(ctx: Ctx, req: ExportListingsRequest): Promise<ExportedFile>;
@@ -346,6 +349,7 @@ export function validateConnector(connector: Connector): ConnectorProblem[] {
       'deleteDraftOrder',
       'getDraftOrders',
       'findDraftOrders',
+      'describeOrder',
     ]) {
       if (typeof (connector as unknown as Record<string, unknown>)[method] !== 'function') {
         problems.push({

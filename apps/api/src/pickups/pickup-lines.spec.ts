@@ -62,14 +62,20 @@ describe('pickSku', () => {
 });
 
 describe('coverSales', () => {
-  const line = { productId: '1', name: 'x', unitPrice: 100, shopListingId: 'v1', recorded: true };
+  const line = {
+    productId: '1',
+    name: 'x',
+    unitPrice: 100,
+    shopListingId: 'v1',
+    inventoryItemId: 'item',
+  };
   const sale = (externalEventId: string, externalListingId: string, quantity: number) => ({
     externalEventId,
     externalListingId,
     quantity,
   });
 
-  it('covers only what the pickup recorded, so extras still count', () => {
+  it('covers only what is on the pickup, so extras still count', () => {
     const covered = coverSales(
       [sale('a', 'v1', 3), sale('b', 'sleeves', 1)],
       [{ ...line, quantity: 2 }],
@@ -85,10 +91,9 @@ describe('coverSales', () => {
     expect([...covered]).toEqual([['a', 1]]);
   });
 
-  it('covers nothing for a line whose sale was never recorded', () => {
-    expect(coverSales([sale('a', 'v1', 1)], [{ ...line, quantity: 1, recorded: false }]).size).toBe(
-      0,
-    );
+  it('covers nothing for a line the hub does not hold', () => {
+    const custom = { ...line, inventoryItemId: undefined, quantity: 1 };
+    expect(coverSales([sale('a', 'v1', 1)], [custom]).size).toBe(0);
   });
 });
 

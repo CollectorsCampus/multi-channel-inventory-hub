@@ -97,15 +97,15 @@ export interface PickupLine {
   inventoryItemId?: string;
   /** The shop variant on the draft. Absent for a custom item. */
   shopListingId?: string;
-  /** Set once the sale is in the ledger, by this pickup or by a pull sheet. */
+  /** Set once the sale is in the ledger, which is when the order is checked out. */
   recorded?: boolean;
   saleKey?: string;
 }
 
 /**
- * How much of each sale on a shop order the pickup already accounted for.
+ * How much of each sale on a shop order belongs to the pickup, which records it.
  *
- * Only lines whose sale is recorded count, and only up to their quantity: if the
+ * Only lines the hub holds count, and only up to their quantity: if the
  * counter adds a pack of sleeves, or a second copy of something on the order,
  * that is a new sale and must still move stock.
  */
@@ -115,7 +115,7 @@ export function coverSales(
 ): Map<string, number> {
   const remaining = new Map<string, number>();
   for (const line of lines) {
-    if (!line.recorded || !line.shopListingId) continue;
+    if (!line.inventoryItemId || !line.shopListingId) continue;
     remaining.set(line.shopListingId, (remaining.get(line.shopListingId) ?? 0) + line.quantity);
   }
 

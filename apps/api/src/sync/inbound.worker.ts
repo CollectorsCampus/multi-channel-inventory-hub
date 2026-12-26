@@ -113,18 +113,33 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
       throw new UnrecoverableError(`Could not parse inbound event: ${(error as Error).message}`);
     }
 
-    // A shop order may be a pickup draft checked out: its sales are already in
-    // the ledger and must not be taken again.
+    // A shop order may be a pickup draft checked out: the pickup takes its own
+    // stock, so those lines must not be taken again.
+    const sales = events.filter((event): event is SaleEvent => event.type === 'sale');
     const pickup = await pickupCoverage(
-      this.prisma,
+      {
+        prisma: this.prisma,
+        inventory: this.inventory,
+        syncEvents: this.syncEvents,
+        alerts: this.alerts,
+      },
       record.channelInstanceId,
       connector,
       ctx,
-      events.filter((event): event is SaleEvent => event.type === 'sale'),
+      isFileTopic(record.topic) ? null : (connector.describeOrder?.(ctx, body) ?? null),
+      sales,
     );
+    // And a pull sheet may list a pickup order still waiting to be collected.
+    const waiting = isFileTopic(record.topic)
+      ? await this.pickupOrderNumbers(record.channelInstanceId, sales)
+      : new Set<string>();
 
     for (const event of events) {
       if (event.type === 'sale') {
+        if (event.orderReference && waiting.has(event.orderReference)) {
+          await this.leaveToPickup(record.channelInstanceId, event);
+          continue;
+        }
         const covered = pickup?.covered.get(event.externalEventId) ?? 0;
         if (pickup && covered >= event.quantity) {
           await this.skipRecorded(record.channelInstanceId, event, pickup.orderNumber);
@@ -304,8 +319,42 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Which of these sales' orders are being handled as pickups. */
+  private async pickupOrderNumbers(
+    channelInstanceId: string,
+    sales: readonly SaleEvent[],
+  ): Promise<Set<string>> {
+    const found = await this.prisma.pickupOrder.findMany({
+      where: {
+        sourceChannelInstanceId: channelInstanceId,
+        orderNumber: { in: [...new Set(sales.flatMap((s) => s.orderReference ?? []))] },
+        status: { not: 'cancelled' },
+      },
+      select: { orderNumber: true },
+    });
+    return new Set(found.map((p) => p.orderNumber));
+  }
+
+  private async leaveToPickup(channelInstanceId: string, event: SaleEvent): Promise<void> {
+    const where = {
+      entityId: event.externalEventId,
+      // Its own operation: anything counted as applied would stop the pickup
+      // taking this stock when it is checked out.
+      operation: 'pickup-deferred',
+    };
+    if (await this.prisma.syncEvent.findFirst({ where, select: { id: true } })) return;
+    await this.syncEvents.record({
+      direction: 'inbound',
+      channelInstanceId,
+      entityType: 'order',
+      ...where,
+      outcome: 'ok',
+      detail: `Left to pickup order ${event.orderReference}: stock comes off when it is checked out.`,
+    });
+  }
+
   /**
-   * A line a pickup draft already recorded. No stock moves, but the platform
+   * A line a pickup records for itself. No stock moves here, but the platform
    * has just taken these units off its own count, so the right figure is pushed
    * back to it.
    */
@@ -331,10 +380,10 @@ export class InboundWorker implements OnModuleInit, OnModuleDestroy {
       channelInstanceId,
       entityType: 'order',
       entityId: event.externalEventId,
-      // Not `sale`: the daily summary already counted it when the draft was made.
+      // Not `sale`: the pickup's own record is what the daily summary counts.
       operation: 'pickup-sale',
       outcome: 'ok',
-      detail: `Already recorded by TCGPlayer pickup order ${orderNumber}.`,
+      detail: `Recorded by TCGPlayer pickup order ${orderNumber}.`,
     });
   }
 

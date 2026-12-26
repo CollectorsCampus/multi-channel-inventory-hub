@@ -24,6 +24,14 @@ function element(tag, text, className) {
   return node;
 }
 
+function adminLink(pickup, text) {
+  const link = element('a', text);
+  link.href = pickup.adminUrl;
+  link.target = '_blank';
+  link.rel = 'noreferrer';
+  return link;
+}
+
 function showWarnings(warnings) {
   $('warnings').replaceChildren(...warnings.map((w) => element('li', w, 'error')));
 }
@@ -44,6 +52,7 @@ async function preview() {
   const result = await previewPickup(s, {
     orderNumber: order.orderNumber,
     lines: order.lines,
+    ...(paid() ? { prepaid: paid() === 'yes' } : {}),
   });
 
   if (result.existing) {
@@ -76,7 +85,11 @@ async function preview() {
     }),
   );
   $('review').hidden = false;
-  say(`Will be created on ${result.shop}.`);
+  say(
+    paid()
+      ? `Will be created on ${result.shop}.`
+      : 'Choose how it is paid. Shown below as pay in store.',
+  );
   $('create').disabled = !paid();
 }
 
@@ -92,13 +105,14 @@ async function refreshOpen() {
         'li',
         `${pickup.draftOrderName} — ${pickup.orderNumber} (${pickup.prepaid ? 'paid online' : 'pay in store'}) `,
       );
+      if (pickup.adminUrl) item.append(adminLink(pickup, 'Open in Shopify'), ' ');
       const cancel = element('button', 'Cancel');
       cancel.type = 'button';
       cancel.onclick = () =>
         run(async () => {
           if (
             !confirm(
-              `Cancel pickup ${pickup.orderNumber}? Its draft order is deleted and the stock is returned.`,
+              `Cancel pickup ${pickup.orderNumber}? Its draft order, and any copy of it, is deleted and the stock is returned.`,
             )
           ) {
             return;
@@ -123,9 +137,8 @@ async function run(action) {
 }
 
 for (const radio of document.querySelectorAll('input[name="paid"]')) {
-  radio.onchange = () => {
-    $('create').disabled = false;
-  };
+  // What each line becomes depends on this.
+  radio.onchange = () => run(preview);
 }
 if (order && typeof order.paid === 'boolean') {
   document.querySelector(`input[value="${order.paid ? 'yes' : 'no'}"]`).checked = true;
@@ -148,9 +161,12 @@ $('create').onclick = () =>
           ? `This order already has draft ${result.pickup.draftOrderName}.`
           : result.pickup.status === 'completed'
             ? `Order created from ${result.pickup.draftOrderName} and marked paid.`
-            : `Draft ${result.pickup.draftOrderName} is ready to check out.`,
+            : `Draft ${result.pickup.draftOrderName} is ready. Duplicate it in Shopify, then load the copy in POS.`,
         'ok',
       );
+      if (result.pickup.status === 'open' && result.pickup.adminUrl) {
+        $('status').append(' ', adminLink(result.pickup, 'Open the draft'));
+      }
       showWarnings(result.warnings);
       await refreshOpen();
     } finally {

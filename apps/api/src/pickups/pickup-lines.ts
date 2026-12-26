@@ -5,6 +5,28 @@ import { parseCondition, toPrinting } from '@hub/connector-tcgplayer';
  * `reconcile.ts` hold theirs: no I/O, so every rule here can be tested on its own.
  */
 
+/** Marks the hub's pickup drafts. A copy made in the admin keeps it. */
+export const PICKUP_TAG = 'tcgplayer-pickup';
+/** The draft attribute holding the marketplace's order number. A copy keeps it too. */
+export const PICKUP_ATTRIBUTE = 'tcgplayer_order';
+
+/**
+ * The drafts that belong to one pickup: the one the hub made, and any copy of it.
+ *
+ * Copies matter because the counter can only load a copy — Shopify POS does not
+ * show a draft an app created.
+ */
+export function draftsOf<T extends { draftOrderId: string; attributes?: Record<string, string> }>(
+  pickup: { draftOrderId: string | null; orderNumber: string },
+  drafts: readonly T[],
+): T[] {
+  return [...new Map(drafts.map((d) => [d.draftOrderId, d])).values()].filter(
+    (d) =>
+      d.draftOrderId === pickup.draftOrderId ||
+      d.attributes?.[PICKUP_ATTRIBUTE] === pickup.orderNumber,
+  );
+}
+
 export interface LineDimensions {
   condition: string;
   printing: string;

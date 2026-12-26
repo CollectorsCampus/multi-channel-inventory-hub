@@ -2535,6 +2535,15 @@ describe('draft orders', () => {
         if (query.includes('CreatePickupDraft')) {
           return { draftOrderCreate: { draftOrder: draft, userErrors: [] } } as T;
         }
+        if (query.includes('PickupDraftSearch')) {
+          return {
+            draftOrders: {
+              nodes: [
+                { ...draft, customAttributes: [{ key: 'tcgplayer_order', value: 'ABC-123' }] },
+              ],
+            },
+          } as T;
+        }
         if (query.includes('PickupDrafts')) {
           return {
             nodes: [
@@ -2567,6 +2576,7 @@ describe('draft orders', () => {
       draftOrderId: 'gid://shopify/DraftOrder/9',
       name: '#D9',
       status: 'open',
+      adminUrl: 'https://test-store.myshopify.com/admin/draft_orders/9',
     });
     expect(input(calls)).toMatchObject({
       purchasingEntity: { customerId: 'gid://shopify/Customer/1001' },
@@ -2641,9 +2651,20 @@ describe('draft orders', () => {
         name: '#D9',
         status: 'completed',
         orderId: 'gid://shopify/Order/5',
+        adminUrl: 'https://test-store.myshopify.com/admin/draft_orders/9',
       },
       { draftOrderId: 'gid://shopify/DraftOrder/10', name: '', status: 'deleted' },
     ]);
+  });
+
+  it('finds drafts by tag, with the attributes a copy keeps', async () => {
+    const { client, calls } = draftClient();
+    const [found] = await createShopifyConnector({ client }).findDraftOrders!(pickupCtx(), {
+      tag: 'tcgplayer-pickup',
+    });
+
+    expect(calls[0]!.variables).toEqual({ query: 'tag:"tcgplayer-pickup"' });
+    expect(found!.attributes).toEqual({ tcgplayer_order: 'ABC-123' });
   });
 
   it('carries the order id and attributes on a sale', () => {

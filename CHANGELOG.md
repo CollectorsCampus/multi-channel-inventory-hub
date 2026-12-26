@@ -5,6 +5,12 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- **Pay-in-store pickup orders** are built for how the counter can actually open them. Shopify POS does not show a draft an app created, so staff duplicate it in the admin and load the copy. A copy resets listing prices and POS would not load a sold-out single, so singles are now custom items at TCGPlayer's price; sealed product keeps its listing, with a warning when the shop's price or stock could trip up the counter. Prepaid orders are unchanged.
+- The hub follows copies of its pickup drafts: a checked-out copy completes the pickup, and cancelling deletes copies too.
+- The extension links to the draft in the Shopify admin.
+
 ## [0.16.9] — 2026-12-24
 
 In-store pickup orders from TCGPlayer. **Contains a migration** (`pickup_orders`).

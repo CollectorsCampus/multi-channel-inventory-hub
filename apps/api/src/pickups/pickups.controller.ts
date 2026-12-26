@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedPrincipal } from '../auth/auth-provider.interface';
 import { CurrentUser, RequireRole } from '../auth/decorators';
 import { PickupService } from './pickup.service';
-import { CreatePickupDto, PickupDto } from './pickups.dto';
+import { CreatePickupDto, PreviewPickupDto } from './pickups.dto';
 
 /**
  * In-store pickup orders from a marketplace, turned into draft orders on the
@@ -21,7 +21,7 @@ export class PickupsController {
   @Post('preview')
   @RequireRole('editor')
   @ApiOperation({ summary: 'What each line of a pickup order would become. Changes nothing.' })
-  preview(@Param('id') channelInstanceId: string, @Body() body: PickupDto) {
+  preview(@Param('id') channelInstanceId: string, @Body() body: PreviewPickupDto) {
     return this.pickups.preview(channelInstanceId, body);
   }
 

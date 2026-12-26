@@ -248,6 +248,11 @@ export interface Connector {
   deleteDraftOrder?(ctx: Ctx, draftOrderId: string): Promise<void>;
   /** One state per id asked for, in no particular order. */
   getDraftOrders?(ctx: Ctx, draftOrderIds: readonly string[]): Promise<DraftOrderState[]>;
+  /**
+   * The most recently changed drafts carrying a tag, including copies someone
+   * made of a draft the hub created.
+   */
+  findDraftOrders?(ctx: Ctx, request: { tag: string }): Promise<DraftOrderState[]>;
 
   // --- file transport (ADR 0002) -------------------------------------------
   exportListings?(ctx: Ctx, req: ExportListingsRequest): Promise<ExportedFile>;
@@ -336,7 +341,12 @@ export function validateConnector(connector: Connector): ConnectorProblem[] {
   }
 
   if (declared.has('orders.draft')) {
-    for (const method of ['completeDraftOrder', 'deleteDraftOrder', 'getDraftOrders']) {
+    for (const method of [
+      'completeDraftOrder',
+      'deleteDraftOrder',
+      'getDraftOrders',
+      'findDraftOrders',
+    ]) {
       if (typeof (connector as unknown as Record<string, unknown>)[method] !== 'function') {
         problems.push({
           code: 'missing_method',

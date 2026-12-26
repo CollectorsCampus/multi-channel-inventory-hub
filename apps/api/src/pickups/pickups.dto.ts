@@ -6,6 +6,7 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -50,6 +51,13 @@ export class PickupDto {
   @ValidateNested({ each: true })
   @Type(() => PickupLineDto)
   lines!: PickupLineDto[];
+}
+
+export class PreviewPickupDto extends PickupDto {
+  @ApiProperty({ required: false, description: 'Omitted until it has been chosen.' })
+  @IsOptional()
+  @IsBoolean()
+  prepaid?: boolean;
 }
 
 export class CreatePickupDto extends PickupDto {

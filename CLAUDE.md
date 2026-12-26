@@ -1625,8 +1625,9 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#226** is on `main` and released as **v0.16.13**, which has no
-migration: pickup orders use the shop's listings for singles again (below). 0.16.12 brings
+None. Everything through **#228** is on `main` and released as **v0.16.14**, which has no
+migration: a fresh TCGPlayer export can now lower TCGPlayer's quantities ("Upload semantics").
+0.16.13 has pickup orders use the shop's listings for singles again (below). 0.16.12 brings
 TCGPlayer singles into the hub and lists them on Shopify (both below).
 0.16.11: pickup stock comes off at checkout, the preview can leave lines off, and the
 export comparison is against what is for sale (on hand less the reserve and other fixed
@@ -1696,7 +1697,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.14 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.15 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Bringing TCGPlayer's singles in** (`matching/singles-import.service.ts`, admin,
@@ -3264,7 +3265,7 @@ _How do I clear my live inventory_.
   when the My Store channel is on, and `Pending Quantity` appears in their glossary. Add
   these to the connector's `known` set or every such export reports unrecognised columns.
 
-**Quantities can now be lowered, by a second file** (`inventory.reduce`, after 0.16.13). The
+**Quantities can now be lowered, by a second file** (`inventory.reduce`, 0.16.14). The
 price export still writes `0`. "Lower TCGPlayer" on the comparison takes the operator's own
 `MyPricing` rows, sets a negative `Add to Quantity`, and relies on a **fresh export** instead of
 bookkeeping: the change is worked out from what TCGPlayer holds now, so a new export after the

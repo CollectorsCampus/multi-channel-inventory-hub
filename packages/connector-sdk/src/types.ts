@@ -739,4 +739,8 @@ export interface DraftOrderState {
   status: 'open' | 'completed' | 'deleted';
   /** The order the draft became, once completed. */
   orderId?: string;
+  /** What was set on the draft when it was made. A copy of it keeps these. */
+  attributes?: Record<string, string>;
+  /** The draft's page in the platform's admin, where there is one. */
+  adminUrl?: string;
 }

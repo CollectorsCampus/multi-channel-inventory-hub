@@ -68,9 +68,9 @@ export const CAPABILITIES = [
    * a marketplace's in-store pickup order, rung up at the counter.
    *
    * The connector also has to complete, delete and read back those drafts
-   * (`completeDraftOrder`, `deleteDraftOrder`, `getDraftOrders`), and the
-   * registry checks for all four: a draft nobody can ask about would be counted
-   * twice the moment it became an order.
+   * (`completeDraftOrder`, `deleteDraftOrder`, `getDraftOrders`,
+   * `findDraftOrders`), and the registry checks for all five: a draft nobody can
+   * ask about would be counted twice the moment it became an order.
    */
   'orders.draft',
 

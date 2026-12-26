@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coverSales, dimensionsFromName, pickSku, readLines } from './pickup-lines';
+import { coverSales, dimensionsFromName, draftsOf, pickSku, readLines } from './pickup-lines';
 
 describe('dimensionsFromName', () => {
   it('reads the condition off the end of a single', () => {
@@ -96,5 +96,19 @@ describe('readLines', () => {
   it('reads nothing from a column holding something else', () => {
     expect(readLines('not json')).toEqual([]);
     expect(readLines('{}')).toEqual([]);
+  });
+});
+
+describe('draftsOf', () => {
+  it('takes the hub’s draft and its copies, and nobody else’s', () => {
+    const drafts = [
+      { draftOrderId: 'mine' },
+      { draftOrderId: 'copy', attributes: { tcgplayer_order: 'ABC-1' } },
+      { draftOrderId: 'other', attributes: { tcgplayer_order: 'ABC-2' } },
+      { draftOrderId: 'mine' },
+    ];
+    expect(
+      draftsOf({ draftOrderId: 'mine', orderNumber: 'ABC-1' }, drafts).map((d) => d.draftOrderId),
+    ).toEqual(['mine', 'copy']);
   });
 });

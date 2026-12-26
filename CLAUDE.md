@@ -1638,13 +1638,22 @@ re-deriving:
   channel: TCGPlayer collects the tax on a prepaid order, and a tax-exempt customer on a
   counter sale would charge none. A draft under an exempt customer cannot be made taxable.
 - **The sale is recorded when the draft is made**, under the pull sheet's own key where the
-  item is linked on TCGPlayer. Completing the draft makes Shopify decrement as well, so the
-  inbound worker recognises the order, records nothing and re-pushes the quantity. Staff
-  must check out by opening the draft in POS; a fresh cart counts the stock twice.
+  item is linked on TCGPlayer. Completing a draft makes Shopify decrement as well, so the
+  inbound worker recognises the order, records nothing and re-pushes the quantity. A cart
+  built by hand at the counter counts the stock twice.
 - **No inventory reservation on the draft**: the lowered quantity is the hold.
-- **Unproven as of 2026-12-24**: the updated extension loaded in a real browser, a draft
-  created through the hub on the live store, and whether POS rings up a listing whose
-  product is in draft status (which the sellout policy does to a sold-out single).
+- **POS does not show a draft an app created** (operator's test, 2026-12-24; merchants report
+  the same). A copy duplicated in the admin does load, so pay-in-store means: duplicate, then
+  ring up the copy. A copy keeps tags and attributes but **resets listing prices**, and the
+  operator's sold-out singles (unpublished, 0 stock) would not load. So on a pay-in-store
+  draft **singles are custom items** and sealed keeps its listing, with a warning when price
+  or stock could trip up the counter — the operator's choice. After 0.16.9, not yet released.
+- **Proven on the live store** (2026-12-25): ringing up a copied draft in POS marks the copy
+  completed with its order, which is what the hub reads. A copy keeps tags and attributes.
+- **Unproven**: the hub creating a draft on the live store, and whether POS adds a published
+  sealed product showing 0 stock.
+- **Shopify refused payment terms and `orderCreate`** to the connected tooling, so an unpaid
+  order (which might avoid the copy step) was never tested; the operator dropped it.
 - The app needs `write_draft_orders`, released **and reinstalled**.
 
 Earlier: 0.16.7 **moves the hub's code out of Shopify's SKU field

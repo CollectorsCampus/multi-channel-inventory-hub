@@ -762,7 +762,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       throwOnUserErrors(data.draftOrderCreate?.userErrors, 'Creating draft order');
       const draft = data.draftOrderCreate?.draftOrder;
       if (!draft) throw new ShopifyError('Shopify created no draft order.');
-      return draftState(draft);
+      return draftState(ctx, draft);
     },
 
     async completeDraftOrder(ctx: Ctx, draftOrderId: string): Promise<DraftOrderState> {
@@ -778,7 +778,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       throwOnUserErrors(data.draftOrderComplete?.userErrors, 'Completing draft order');
       const draft = data.draftOrderComplete?.draftOrder;
       if (!draft) throw new ShopifyError('Shopify returned no completed draft order.');
-      return draftState(draft);
+      return draftState(ctx, draft);
     },
 
     async deleteDraftOrder(ctx: Ctx, draftOrderId: string): Promise<void> {
@@ -801,8 +801,17 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       // `nodes` answers in the order asked, with null for anything gone.
       return draftOrderIds.map((id, index) => {
         const node = data.nodes?.[index];
-        return node?.id ? draftState(node) : { draftOrderId: id, name: '', status: 'deleted' };
+        return node?.id ? draftState(ctx, node) : { draftOrderId: id, name: '', status: 'deleted' };
       });
+    },
+
+    async findDraftOrders(ctx: Ctx, request: { tag: string }): Promise<DraftOrderState[]> {
+      const data = await draftCall(() =>
+        client.request<{ draftOrders: { nodes: DraftOrderNode[] } }>(ctx, DRAFT_ORDERS_BY_TAG, {
+          query: `tag:"${escapeSearchValue(request.tag)}"`,
+        }),
+      );
+      return (data.draftOrders?.nodes ?? []).map((node) => draftState(ctx, node));
     },
 
     // -----------------------------------------------------------------------
@@ -1740,12 +1749,19 @@ async function draftCall<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-function draftState(node: DraftOrderNode): DraftOrderState {
+function draftState(ctx: Ctx, node: DraftOrderNode): DraftOrderState {
+  const attributes = Object.fromEntries(
+    (node.customAttributes ?? []).map((a) => [a.key, a.value ?? '']),
+  );
+  const number = node.id.match(/\/DraftOrder\/(\d+)$/)?.[1];
+  const shop = String(ctx.config.shopDomain ?? '');
   return {
     draftOrderId: node.id,
     name: node.name ?? '',
     status: node.status === 'COMPLETED' ? 'completed' : 'open',
     ...(node.order?.id ? { orderId: node.order.id } : {}),
+    ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
+    ...(number && shop ? { adminUrl: `https://${shop}/admin/draft_orders/${number}` } : {}),
   };
 }
 
@@ -1806,6 +1822,7 @@ interface DraftOrderNode {
   name?: string;
   status?: string;
   order?: { id?: string } | null;
+  customAttributes?: Array<{ key: string; value?: string | null }>;
 }
 
 const DRAFT_ORDER_FIELDS = /* GraphQL */ `
@@ -1814,6 +1831,10 @@ const DRAFT_ORDER_FIELDS = /* GraphQL */ `
   status
   order {
     id
+  }
+  customAttributes {
+    key
+    value
   }
 `;
 
@@ -1852,6 +1873,16 @@ const DRAFT_ORDER_DELETE = /* GraphQL */ `
       userErrors {
         field
         message
+      }
+    }
+  }
+`;
+
+const DRAFT_ORDERS_BY_TAG = /* GraphQL */ `
+  query PickupDraftSearch($query: String!) {
+    draftOrders(first: 100, sortKey: UPDATED_AT, reverse: true, query: $query) {
+      nodes {
+        ${DRAFT_ORDER_FIELDS}
       }
     }
   }

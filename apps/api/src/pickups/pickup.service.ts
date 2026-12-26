@@ -9,10 +9,25 @@ import { InventoryService } from '../inventory/inventory.service';
 import { ListingCreationService, isVariedCondition } from '../listings/listing-creation.service';
 import { SyncEventService } from '../sync/sync-event.service';
 import { appliedSaleWhere } from '../sync/applied-sale';
-import { dimensionsFromName, pickSku, readLines, type PickupLine } from './pickup-lines';
+import {
+  dimensionsFromName,
+  draftsOf,
+  PICKUP_ATTRIBUTE,
+  PICKUP_TAG,
+  pickSku,
+  readLines,
+  type PickupLine,
+} from './pickup-lines';
 
 /**
  * A marketplace's in-store pickup order, turned into a draft order on the shop.
+ *
+ * The two kinds are built differently, because the counter cannot use the draft
+ * itself: Shopify POS does not show a draft an app created, so for a
+ * pay-in-store order staff duplicate it in the admin and load the copy. A copy
+ * resets listing prices and POS would not load a sold-out single, so singles go
+ * on as custom items there, and sealed product keeps its listing. A prepaid
+ * draft is completed here, so every line can be a listing.
  *
  * The order: a record first (so a second click cannot make a second draft), then
  * any missing single listings, the draft, the sales, and last — for a prepaid
@@ -55,6 +70,8 @@ export interface PickupSummary {
   status: string;
   draftOrderName: string | null;
   createdAt: Date;
+  /** The draft's admin page, when the shop was asked about it. */
+  adminUrl?: string;
 }
 
 export interface PickupResult {
@@ -90,10 +107,15 @@ export class PickupService {
   ) {}
 
   /** What each line would become. Reads only. */
-  async preview(sourceChannelId: string, input: PickupInput) {
+  async preview(sourceChannelId: string, input: PickupInput & { prepaid?: boolean }) {
     await this.requireSource(sourceChannelId);
     const shop = await this.shopChannel();
-    const lines = await this.resolveLines(sourceChannelId, shop.id, input.lines);
+    const lines = await this.resolveLines(
+      sourceChannelId,
+      shop,
+      input.lines,
+      input.prepaid ?? false,
+    );
     const existing = await this.prisma.pickupOrder.findUnique({
       where: {
         sourceChannelInstanceId_orderNumber: {
@@ -119,7 +141,7 @@ export class PickupService {
     await this.requireSource(sourceChannelId);
     const shop = await this.shopChannel();
     const { orderNumber, prepaid } = input;
-    const lines = await this.resolveLines(sourceChannelId, shop.id, input.lines);
+    const lines = await this.resolveLines(sourceChannelId, shop, input.lines, prepaid);
 
     const claimed = await this.claim(sourceChannelId, shop.id, orderNumber, prepaid);
     if (!claimed.fresh) {
@@ -131,7 +153,10 @@ export class PickupService {
       };
     }
     const id = claimed.pickup.id;
-    const warnings: string[] = [];
+    // What the counter has to watch for, said again once the draft exists.
+    const warnings = lines.flatMap((line) =>
+      !prepaid && line.kind === 'listed' && line.note ? [`${line.name}: ${line.note}`] : [],
+    );
     let draft: DraftOrderState;
 
     try {
@@ -147,8 +172,8 @@ export class PickupService {
         currency: 'USD',
         prepaid,
         note: `TCGPlayer Order ${orderNumber}`,
-        tags: ['tcgplayer-pickup'],
-        attributes: { tcgplayer_order: orderNumber },
+        tags: [PICKUP_TAG],
+        attributes: { [PICKUP_ATTRIBUTE]: orderNumber },
       });
     } catch (error) {
       // No draft, so nothing was sold here. Release the order to be tried again.
@@ -213,7 +238,7 @@ export class PickupService {
     );
 
     return {
-      pickup: summarise(pickup),
+      pickup: { ...summarise(pickup), ...(draft.adminUrl ? { adminUrl: draft.adminUrl } : {}) },
       alreadyExisted: false,
       lines: lines.map(present),
       warnings,
@@ -231,24 +256,24 @@ export class PickupService {
     if (open.length === 0) return [];
 
     const shop = await this.shopChannel();
-    const states = await shop.connector.getDraftOrders!(
-      shop.ctx,
-      open.flatMap((p) => (p.draftOrderId ? [p.draftOrderId] : [])),
-    );
-    const byDraft = new Map(states.map((s) => [s.draftOrderId, s]));
+    const drafts = await this.draftsFor(shop, open);
 
     const stillOpen: PickupSummary[] = [];
     for (const pickup of open) {
-      const state = byDraft.get(pickup.draftOrderId ?? '');
-      if (state?.status === 'completed') {
-        await this.prisma.pickupOrder.update({
-          where: { id: pickup.id },
-          data: { status: 'completed', ...(state.orderId ? { shopOrderId: state.orderId } : {}) },
-        });
+      const mine = draftsOf(pickup, drafts);
+      const original = mine.find((d) => d.draftOrderId === pickup.draftOrderId);
+      const done = mine.find((d) => d.status === 'completed');
+      if (done) {
+        await this.markCheckedOut(pickup.id, done);
+        // A copy was rung up, so the one the hub made is left over.
+        if (original?.status === 'open') await this.deleteQuietly(shop, original);
         continue;
       }
       // A deleted draft stays listed: its stock is still taken until cancelled.
-      stillOpen.push(summarise(pickup));
+      stillOpen.push({
+        ...summarise(pickup),
+        ...(original?.adminUrl ? { adminUrl: original.adminUrl } : {}),
+      });
     }
     return stillOpen;
   }
@@ -268,20 +293,17 @@ export class PickupService {
     }
 
     const shop = await this.shopChannel();
-    if (pickup.draftOrderId) {
-      const [state] = await shop.connector.getDraftOrders!(shop.ctx, [pickup.draftOrderId]);
-      if (state?.status === 'completed') {
-        await this.prisma.pickupOrder.update({
-          where: { id: pickup.id },
-          data: { status: 'completed', ...(state.orderId ? { shopOrderId: state.orderId } : {}) },
-        });
-        throw new BadRequestException(
-          'This order has already been checked out, so there is nothing to cancel here.',
-        );
-      }
-      if (state?.status === 'open') {
-        await shop.connector.deleteDraftOrder!(shop.ctx, pickup.draftOrderId);
-      }
+    const drafts = draftsOf(pickup, await this.draftsFor(shop, [pickup]));
+    const done = drafts.find((d) => d.status === 'completed');
+    if (done) {
+      await this.markCheckedOut(pickup.id, done);
+      throw new BadRequestException(
+        'This order has already been checked out, so there is nothing to cancel here.',
+      );
+    }
+    // Copies too: one left behind could still be rung up.
+    for (const draft of drafts.filter((d) => d.status === 'open')) {
+      await shop.connector.deleteDraftOrder!(shop.ctx, draft.draftOrderId);
     }
 
     const warnings: string[] = [];
@@ -306,6 +328,35 @@ export class PickupService {
   }
 
   // -------------------------------------------------------------------------
+
+  /** The hub's own drafts for these pickups, and whatever else carries the tag. */
+  private async draftsFor(
+    shop: Shop,
+    pickups: ReadonlyArray<{ draftOrderId: string | null }>,
+  ): Promise<DraftOrderState[]> {
+    const originals = await shop.connector.getDraftOrders!(
+      shop.ctx,
+      pickups.flatMap((p) => (p.draftOrderId ? [p.draftOrderId] : [])),
+    );
+    const tagged = await shop.connector.findDraftOrders!(shop.ctx, { tag: PICKUP_TAG });
+    return [...originals, ...tagged];
+  }
+
+  private async markCheckedOut(pickupId: string, draft: DraftOrderState): Promise<void> {
+    await this.prisma.pickupOrder.update({
+      where: { id: pickupId },
+      data: { status: 'completed', ...(draft.orderId ? { shopOrderId: draft.orderId } : {}) },
+    });
+  }
+
+  /** Tidying up: a failure leaves a stray draft, which costs nothing. */
+  private async deleteQuietly(shop: Shop, draft: DraftOrderState): Promise<void> {
+    try {
+      await shop.connector.deleteDraftOrder!(shop.ctx, draft.draftOrderId);
+    } catch (error) {
+      this.logger.warn(`Could not delete draft ${draft.name}: ${(error as Error).message}`);
+    }
+  }
 
   private async requireSource(channelInstanceId: string): Promise<void> {
     const channel = await this.prisma.channelInstance.findUnique({
@@ -351,9 +402,11 @@ export class PickupService {
 
   private async resolveLines(
     sourceId: string,
-    shopId: string,
+    shop: Shop,
     input: readonly PickupLineInput[],
+    prepaid: boolean,
   ): Promise<ResolvedLine[]> {
+    const shopId = shop.id;
     // The same product in the same condition on two rows is one sale: a pull
     // sheet adds them up under one key, so this must too.
     const merged = new Map<string, PickupLineInput & { cents: number }>();
@@ -398,7 +451,7 @@ export class PickupService {
       },
     });
 
-    return [...merged.values()].map((line): ResolvedLine => {
+    const resolved = [...merged.values()].map((line): ResolvedLine => {
       const base = {
         productId: line.productId,
         name: line.name,
@@ -433,8 +486,12 @@ export class PickupService {
         ...(source?.externalListingId ? { sourceListingId: source.externalListingId } : {}),
       };
 
+      const single = isVariedCondition(sku.condition);
+      if (single && !prepaid) {
+        return { ...held, kind: 'custom', note: 'Singles are custom items when paid in store.' };
+      }
       if (listed) return { ...held, shopListingId: listed.externalListingId! };
-      if (isVariedCondition(sku.condition)) {
+      if (single) {
         return { ...held, kind: 'create', note: 'A draft listing will be created.' };
       }
       return {
@@ -443,6 +500,51 @@ export class PickupService {
         note: 'In the hub but not linked to a listing here. Link it first to use the listing.',
       };
     });
+
+    if (!prepaid) await this.noteCounterRisks(shop, resolved);
+    return resolved;
+  }
+
+  /**
+   * What the counter could trip over on a line that is a listing: the copy it
+   * loads charges the shop's price, and POS may not add what the shop shows as
+   * sold out once this order has been taken off.
+   */
+  private async noteCounterRisks(shop: Shop, lines: ResolvedLine[]): Promise<void> {
+    const listed = lines.filter((line) => line.shopListingId);
+    if (listed.length === 0 || !hasCapability(shop.connector.capabilities, 'reconcile')) return;
+
+    let states;
+    try {
+      states = await shop.connector.fetchLiveState!(
+        shop.ctx,
+        listed.map((line) => line.shopListingId!),
+      );
+    } catch (error) {
+      this.logger.warn(`Could not check shop listings: ${(error as Error).message}`);
+      return;
+    }
+
+    const byId = new Map(states.map((state) => [state.externalListingId, state]));
+    for (const line of listed) {
+      const state = byId.get(line.shopListingId!);
+      if (!state) continue;
+      const notes: string[] = [];
+      if (state.price !== undefined && state.price !== line.unitPrice) {
+        notes.push(
+          `The copy will charge the shop’s ${dollars(state.price)}, not ` +
+            `${dollars(line.unitPrice)}. Change it at the counter.`,
+        );
+      }
+      const left = state.quantity - line.quantity;
+      if (left < line.quantity) {
+        notes.push(
+          `Shopify will show ${Math.max(left, 0)} after this, so POS may not add it. ` +
+            'Check the cart.',
+        );
+      }
+      if (notes.length > 0) line.note = notes.join(' ');
+    }
   }
 
   /** Reserve the order number, or return the pickup that already holds it. */
@@ -604,6 +706,10 @@ export class PickupService {
     });
     return true;
   }
+}
+
+function dollars(cents: number): string {
+  return `$${(cents / 100).toFixed(2)}`;
 }
 
 function present(line: ResolvedLine): PickupPreviewLine {

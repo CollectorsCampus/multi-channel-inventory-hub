@@ -42,6 +42,7 @@ describeDb('pickup orders', () => {
   let drafts: Map<string, DraftOrderState>;
   let draftLines: unknown[];
   let failDraft: string | null;
+  let live: Map<string, { quantity: number; price: number }>;
 
   let sourceId: string;
   let shopId: string;
@@ -49,14 +50,18 @@ describeDb('pickup orders', () => {
 
   const shopConnector = {
     key: 'shop',
-    capabilities: ['orders.webhook', 'orders.draft', 'listing.quantity'],
-    async createDraftOrder(_c: Ctx, req: { lines: unknown[] }) {
+    capabilities: ['orders.webhook', 'orders.draft', 'listing.quantity', 'reconcile'],
+    async createDraftOrder(
+      _c: Ctx,
+      req: { lines: unknown[]; attributes?: Record<string, string> },
+    ) {
       if (failDraft) throw new Error(failDraft);
       draftLines = req.lines;
       const draft: DraftOrderState = {
         draftOrderId: `draft-${drafts.size + 1}`,
         name: `#D${drafts.size + 1}`,
         status: 'open',
+        ...(req.attributes ? { attributes: req.attributes } : {}),
       };
       drafts.set(draft.draftOrderId, draft);
       return draft;
@@ -73,6 +78,15 @@ describeDb('pickup orders', () => {
       return ids.map(
         (id) => drafts.get(id) ?? { draftOrderId: id, name: '', status: 'deleted' as const },
       );
+    },
+    async findDraftOrders() {
+      return [...drafts.values()];
+    },
+    async fetchLiveState(_c: Ctx, ids: string[]) {
+      return ids.flatMap((id) => {
+        const state = live.get(id);
+        return state ? [{ externalListingId: id, active: true, ...state }] : [];
+      });
     },
     parseWebhook: (_c: Ctx, raw: Buffer) => JSON.parse(raw.toString()) as NormalizedEvent[],
   } as unknown as Connector;
@@ -119,6 +133,7 @@ describeDb('pickup orders', () => {
     drafts = new Map();
     draftLines = [];
     failDraft = null;
+    live = new Map();
 
     const channel = (connectorKey: string, displayName: string) =>
       prisma.channelInstance.create({ data: { connectorKey, displayName, config: '{}' } });
@@ -184,6 +199,18 @@ describeDb('pickup orders', () => {
     unitPrice: '$1.00',
   });
 
+  const sealed = (productId: string, quantity = 1) => ({
+    ...line(productId, quantity),
+    name: `Product ${productId} - Unopened`,
+  });
+
+  /** What staff do in the admin, because POS cannot open the hub's own draft. */
+  function duplicate(draftOrderId: string): string {
+    const copy = `${draftOrderId}-copy`;
+    drafts.set(copy, { ...drafts.get(draftOrderId)!, draftOrderId: copy, status: 'open' });
+    return copy;
+  }
+
   const order = (prepaid: boolean, ...lines: ReturnType<typeof line>[]) => ({
     orderNumber: ORDER,
     prepaid,
@@ -241,8 +268,8 @@ describeDb('pickup orders', () => {
   });
 
   it('counts what was added at the counter', async () => {
-    const item = await hold('100', 5, { shop: SHOP_VARIANT });
-    await service.create(sourceId, order(false, line('100', 1)));
+    const item = await hold('100', 5, { shop: SHOP_VARIANT, condition: 'SEALED' });
+    await service.create(sourceId, order(false, sealed('100', 1)));
     // Checked out at the counter, which is what ties the order to the draft.
     await shopConnector.completeDraftOrder!(ctx, 'draft-1');
 
@@ -307,13 +334,13 @@ describeDb('pickup orders', () => {
     await expect(service.cancel(sourceId, made.pickup.id)).rejects.toThrow('already been checked');
   });
 
-  it('creates a listing for a single the shop lacks, and a custom item for the unknown', async () => {
+  it('creates a listing for a single the shop lacks when prepaid', async () => {
     await hold('200', 2);
     await hold('300', 2, { condition: 'SEALED' });
 
     const result = await service.create(
       sourceId,
-      order(false, line('200'), { ...line('300'), name: 'Product 300 - Unopened' }, line('999')),
+      order(true, line('200'), sealed('300'), line('999')),
     );
 
     expect(result.lines.map((l) => l.kind)).toEqual(['create', 'custom', 'custom']);
@@ -322,6 +349,81 @@ describeDb('pickup orders', () => {
       { title: 'Product 300 - Unopened', quantity: 1, unitPrice: 100 },
       { title: 'Product 999 - Near Mint', quantity: 1, unitPrice: 100 },
     ]);
+  });
+
+  it('puts singles on as custom items when paid in store, and keeps sealed listings', async () => {
+    const single = await hold('100', 3, { shop: 'single-variant' });
+    const box = await hold('300', 5, { shop: SHOP_VARIANT, condition: 'SEALED' });
+    await hold('200', 2);
+
+    await service.create(sourceId, order(false, line('100'), sealed('300'), line('200')));
+
+    expect(draftLines).toEqual([
+      { title: 'Product 100 - Near Mint', quantity: 1, unitPrice: 100 },
+      { externalListingId: SHOP_VARIANT, quantity: 1, unitPrice: 100 },
+      { title: 'Product 200 - Near Mint', quantity: 1, unitPrice: 100 },
+    ]);
+    // Held all the same: the stock is taken whatever the line looks like.
+    expect(await onHand(single)).toBe(2);
+    expect(await onHand(box)).toBe(4);
+  });
+
+  it('warns when the counter would charge or show something else', async () => {
+    await hold('300', 1, { shop: SHOP_VARIANT, condition: 'SEALED' });
+    live.set(SHOP_VARIANT, { quantity: 1, price: 150 });
+
+    const preview = await service.preview(sourceId, order(false, sealed('300')));
+    expect(preview.lines[0]!.note).toContain('$1.50, not $1.00');
+    expect(preview.lines[0]!.note).toContain('Shopify will show 0');
+
+    // A prepaid draft is completed by the hub, so neither matters.
+    const prepaid = await service.preview(sourceId, order(true, sealed('300')));
+    expect(prepaid.lines[0]!.note).toBeUndefined();
+  });
+
+  it('follows a copy that was checked out, and clears the draft it came from', async () => {
+    const single = await hold('100', 3);
+    await service.create(sourceId, order(false, line('100')));
+    const copy = duplicate('draft-1');
+    await shopConnector.completeDraftOrder!(ctx, copy);
+
+    expect(await service.listOpen(sourceId)).toEqual([]);
+
+    const pickup = await prisma.pickupOrder.findFirstOrThrow();
+    expect(pickup.status).toBe('completed');
+    expect(pickup.shopOrderId).toBe(`order-${copy}`);
+    expect(drafts.has('draft-1')).toBe(false);
+    expect(await onHand(single)).toBe(2);
+  });
+
+  it('takes a copy’s sealed line once, though the order carries no attribute', async () => {
+    const box = await hold('300', 5, { shop: SHOP_VARIANT, condition: 'SEALED' });
+    await service.create(sourceId, order(false, sealed('300')));
+    const copy = duplicate('draft-1');
+    await shopConnector.completeDraftOrder!(ctx, copy);
+    // `shopOrder` reports the order as `order-draft-1`; make the copy that order.
+    drafts.set(copy, { ...drafts.get(copy)!, orderId: 'order-draft-1' });
+
+    await shopOrder([{ variant: SHOP_VARIANT, quantity: 1, id: 'sale-1' }]);
+
+    expect(await onHand(box)).toBe(4);
+  });
+
+  it('will not cancel once a copy was checked out, and otherwise deletes copies too', async () => {
+    await hold('100', 5);
+    const first = await service.create(sourceId, order(false, line('100')));
+    duplicate('draft-1');
+
+    await service.cancel(sourceId, first.pickup.id);
+    expect(drafts.size).toBe(0);
+
+    const second = await service.create(sourceId, order(false, line('100')));
+    const secondCopy = duplicate('draft-1');
+    await shopConnector.completeDraftOrder!(ctx, secondCopy);
+
+    await expect(service.cancel(sourceId, second.pickup.id)).rejects.toThrow(
+      'already been checked',
+    );
   });
 
   it('leaves nothing behind when the draft is refused', async () => {

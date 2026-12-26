@@ -1625,8 +1625,9 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#224** is on `main` and released as **v0.16.12**, which has no
-migration: it brings TCGPlayer singles into the hub and lists them on Shopify (both below).
+None. Everything through **#226** is on `main` and released as **v0.16.13**, which has no
+migration: pickup orders use the shop's listings for singles again (below). 0.16.12 brings
+TCGPlayer singles into the hub and lists them on Shopify (both below).
 0.16.11: pickup stock comes off at checkout, the preview can leave lines off, and the
 export comparison is against what is for sale (on hand less the reserve and other fixed
 shares), never on hand — a count from a marketplace must not overwrite the reserve. 0.16.10
@@ -1653,7 +1654,7 @@ re-deriving:
   a draft's status carries no line items.
 - **No inventory reservation on the draft**, so an item stays for sale until checkout; one
   sold meanwhile raises an oversell alert.
-- **Pickup singles are real listings again** (after 0.16.12), as the operator asked once every
+- **Pickup singles are real listings again** (0.16.13), as the operator asked once every
   single was on the store: a custom item is only for what the hub or shop does not have. On a
   pay-in-store order a single the hub has in stock is activated first (`putOnSale`). Checked
   read-only on the live store (2026-12-26): 1,663 singles active, all in stock; 946 drafts, all
@@ -1695,7 +1696,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.13 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.14 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Bringing TCGPlayer's singles in** (`matching/singles-import.service.ts`, admin,

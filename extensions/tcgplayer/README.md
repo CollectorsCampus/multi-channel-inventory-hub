@@ -87,8 +87,11 @@ step instead of four.
 3. Choose **Paid online** or **Pay in store** — already chosen if you came from the orders
    list, which is where TCGPlayer shows it — and **Create draft order**.
 
-A **prepaid** order is completed and marked paid. Every line it can is a Shopify listing, and a
-single the hub holds but Shopify does not carry gets a new draft listing.
+Every line the hub can tie to a Shopify listing is that listing, and a single the hub holds but
+Shopify does not carry gets one made. A custom item is only for what cannot be matched: not in
+the hub, sealed product not linked to a listing, or a listing that could not be made.
+
+A **prepaid** order is completed and marked paid.
 
 A **pay-in-store** order stays a draft, and there is one extra step, because Shopify POS does
 not show a draft that an app created:
@@ -100,10 +103,10 @@ not show a draft that an app created:
 Always ring up the copy. The hub does not recognise a cart built by hand, so the singles on it
 never come off stock.
 
-On a pay-in-store draft **singles are custom items**, at TCGPlayer's price: POS would not load
-a sold-out single. **Sealed product keeps its listing**, and the preview says when the counter
-needs care: the copy charges the shop's price if it differs from TCGPlayer's, and POS may not
-add something the shop shows as sold out.
+The preview of a pay-in-store order says when the counter needs care: **the copy charges the
+shop's price**, so change it at the counter where it differs from TCGPlayer's, and POS may not
+add something the shop shows as sold out. POS does not add a draft product either, so a single
+the hub has in stock is put on sale when the draft order is made.
 
 **Stock comes off when the order is checked out**, not when the draft is made: at once for a
 prepaid order, and when the copy is paid for a pay-in-store one. Until then it is still for sale
@@ -111,7 +114,7 @@ in the shop. The hub takes what is on the pickup, so if the customer leaves some
 the counter, add it back in the hub. A pull sheet listing a pickup order is left alone.
 
 If nobody comes, **Cancel** it from _Pickup orders_: that deletes the draft and any copy of it.
-Anything that cannot be matched is a custom item.
+A listing made or put on sale for the order stays as it is.
 
 The extension reads the order number and the products table only, when you click. From the
 orders list it notes each order number and whether the buyer paid. It never reads a name or

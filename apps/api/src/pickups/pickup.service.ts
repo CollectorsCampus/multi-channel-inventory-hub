@@ -3,6 +3,7 @@ import { hasCapability, type DraftOrderState } from '@hub/connector-sdk';
 import { parseMoneyToCents, TCGPLAYER_CONNECTOR_KEY } from '@hub/connector-tcgplayer';
 import { decodeJsonObject } from '@hub/db';
 import { PrismaService } from '../prisma/prisma.service';
+import { MinIntervalLimiter, intervalFor } from '../catalog/rate-limiter';
 import { ChannelContextFactory, type ResolvedChannel } from '../connectors/channel-context.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { ListingCreationService, isVariedCondition } from '../listings/listing-creation.service';
@@ -24,12 +25,15 @@ import {
 /**
  * A marketplace's in-store pickup order, turned into a draft order on the shop.
  *
- * The two kinds are built differently, because the counter cannot use the draft
- * itself: Shopify POS does not show a draft an app created, so for a
- * pay-in-store order staff duplicate it in the admin and load the copy. A copy
- * resets listing prices and POS would not load a sold-out single, so singles go
- * on as custom items there, and sealed product keeps its listing. A prepaid
- * draft is completed here, so every line can be a listing.
+ * Every line the hub can tie to a shop listing is that listing, and a single it
+ * holds but the shop lacks gets one made. A custom item is only for what the hub
+ * or the shop does not have.
+ *
+ * A pay-in-store order has one difference: Shopify POS does not show a draft an
+ * app created, so staff duplicate it in the admin and load the copy. A copy
+ * resets listing prices, so the preview says where the shop's differs, and POS
+ * would not load a sold-out draft product, so a single going to the counter is
+ * put on sale first. A prepaid draft is completed here.
  *
  * The order: a record first (so a second click cannot make a second draft), then
  * any missing single listings, the draft, and — for a prepaid order —
@@ -90,6 +94,7 @@ const STALE_CREATING_MS = 2 * 60_000;
 
 interface ResolvedLine extends PickupPreviewLine {
   shopListingId?: string;
+  single?: boolean;
 }
 
 type Shop = ResolvedChannel & { id: string };
@@ -97,6 +102,7 @@ type Shop = ResolvedChannel & { id: string };
 @Injectable()
 export class PickupService {
   private readonly logger = new Logger(PickupService.name);
+  private readonly limiter = new MinIntervalLimiter();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -166,6 +172,7 @@ export class PickupService {
 
     try {
       await this.createMissing(shop, lines, warnings, actorUserId);
+      if (!prepaid) await this.putOnSale(shop, lines, warnings);
       draft = await shop.connector.createDraftOrder!(shop.ctx, {
         lines: lines.map((line) => ({
           ...(line.shopListingId
@@ -471,20 +478,25 @@ export class PickupService {
 
       const allocations = sku.inventory!.allocations;
       const listed = allocations.find((a) => a.externalListingId);
+      const single = isVariedCondition(sku.condition);
       const held: ResolvedLine = {
         ...base,
         kind: 'listed',
         inventoryItemId: sku.inventoryItemId,
         onHand: sku.inventory!.quantityOnHand,
+        single,
       };
 
-      const single = isVariedCondition(sku.condition);
-      if (single && !prepaid) {
-        return { ...held, kind: 'custom', note: 'Singles are custom items when paid in store.' };
-      }
       if (listed) return { ...held, shopListingId: listed.externalListingId! };
       if (single) {
-        return { ...held, kind: 'create', note: 'A draft listing will be created.' };
+        const onSale = !prepaid && sku.inventory!.quantityOnHand > 0;
+        return {
+          ...held,
+          kind: 'create',
+          note: onSale
+            ? 'A listing will be created and put on sale.'
+            : 'A draft listing will be created.',
+        };
       }
       return {
         ...held,
@@ -598,6 +610,35 @@ export class PickupService {
           `${line.name}: could not create a listing (${(error as Error).message}), ` +
             'so it is a custom item.',
         );
+      }
+    }
+  }
+
+  /**
+   * POS does not add a draft product, so a single going to the counter has to be
+   * on sale. Only where the hub holds it: nothing sold out is put up.
+   */
+  private async putOnSale(shop: Shop, lines: ResolvedLine[], warnings: string[]): Promise<void> {
+    const { connector, ctx } = shop;
+    if (!hasCapability(connector.capabilities, 'listing.status')) return;
+
+    for (const line of lines) {
+      const listingId = line.shopListingId;
+      if (!line.single || !listingId) continue;
+      const warn = (why: string) => warnings.push(`${line.name}: ${why}, so POS may not add it.`);
+      if (!line.onHand) {
+        warn('the hub shows none on hand and it was not put on sale');
+        continue;
+      }
+      try {
+        const done = await this.limiter.run(connector.key, intervalFor(connector.rateLimit), () =>
+          connector.updateListingStatus!(ctx, { externalListingId: listingId, status: 'active' }),
+        );
+        if (!done.changed && done.reason && !done.reason.startsWith('already')) {
+          warn(`it could not be put on sale (${done.reason})`);
+        }
+      } catch (error) {
+        warn(`it could not be put on sale (${(error as Error).message})`);
       }
     }
   }

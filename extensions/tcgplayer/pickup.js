@@ -7,7 +7,7 @@ const { pickupDraft: order } = await chrome.storage.local.get('pickupDraft');
 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
 const BECOMES = {
   listed: 'Shopify listing',
-  create: 'New draft listing',
+  create: 'New listing',
   custom: 'Custom item',
 };
 

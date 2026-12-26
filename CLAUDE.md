@@ -1653,15 +1653,17 @@ re-deriving:
   a draft's status carries no line items.
 - **No inventory reservation on the draft**, so an item stays for sale until checkout; one
   sold meanwhile raises an oversell alert.
-- **Custom singles are a stopgap** the operator does not want long term: they mean to sync
-  singles from TCGPlayer first, then have pickup singles be real listings, created or put in
-  stock as needed.
+- **Pickup singles are real listings again** (after 0.16.12), as the operator asked once every
+  single was on the store: a custom item is only for what the hub or shop does not have. On a
+  pay-in-store order a single the hub has in stock is activated first (`putOnSale`). Checked
+  read-only on the live store (2026-12-26): 1,663 singles active, all in stock; 946 drafts, all
+  sold out.
 - **POS does not show a draft an app created** (operator's test, 2026-12-24; merchants report
   the same). A copy duplicated in the admin does load, so pay-in-store means: duplicate, then
   ring up the copy. A copy keeps tags and attributes but **resets listing prices**, and the
-  operator's sold-out singles (unpublished, 0 stock) would not load. So on a pay-in-store
-  draft **singles are custom items** and sealed keeps its listing, with a warning when price
-  or stock could trip up the counter — the operator's choice. Released in 0.16.10.
+  operator's sold-out singles (unpublished, 0 stock) would not load. 0.16.10 to 0.16.12 made
+  pay-in-store singles custom items for that reason; since then they are listings, with a
+  warning when the price or stock could trip up the counter.
 - **Proven on the live store** (2026-12-25): ringing up a copied draft in POS marks the copy
   completed with its order, which is what the hub reads. A copy keeps tags and attributes.
 - **Unproven**: the hub creating a draft on the live store, and whether POS adds a published

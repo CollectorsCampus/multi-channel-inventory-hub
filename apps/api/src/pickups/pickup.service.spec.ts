@@ -43,6 +43,8 @@ describeDb('pickup orders', () => {
   let draftLines: unknown[];
   let failDraft: string | null;
   let live: Map<string, { quantity: number; price: number }>;
+  let activated: string[];
+  let refuseActivation: string | null;
 
   let sourceId: string;
   let shopId: string;
@@ -50,7 +52,18 @@ describeDb('pickup orders', () => {
 
   const shopConnector = {
     key: 'shop',
-    capabilities: ['orders.webhook', 'orders.draft', 'listing.quantity', 'reconcile'],
+    capabilities: [
+      'orders.webhook',
+      'orders.draft',
+      'listing.quantity',
+      'listing.status',
+      'reconcile',
+    ],
+    async updateListingStatus(_c: Ctx, req: { externalListingId: string }) {
+      if (refuseActivation) return { changed: false, reason: refuseActivation };
+      activated.push(req.externalListingId);
+      return { changed: true };
+    },
     async createDraftOrder(
       _c: Ctx,
       req: { lines: unknown[]; attributes?: Record<string, string> },
@@ -146,6 +159,8 @@ describeDb('pickup orders', () => {
     draftLines = [];
     failDraft = null;
     live = new Map();
+    activated = [];
+    refuseActivation = null;
 
     const channel = (connectorKey: string, displayName: string) =>
       prisma.channelInstance.create({ data: { connectorKey, displayName, config: '{}' } });
@@ -468,18 +483,25 @@ describeDb('pickup orders', () => {
     ]);
   });
 
-  it('puts singles on as custom items when paid in store, and keeps sealed listings', async () => {
+  it('uses listings when paid in store, and puts the singles on sale', async () => {
     const single = await hold('100', 3, { shop: 'single-variant' });
     const box = await hold('300', 5, { shop: SHOP_VARIANT, condition: 'SEALED' });
     await hold('200', 2);
 
-    await service.create(sourceId, order(false, line('100'), sealed('300'), line('200')));
+    const made = await service.create(
+      sourceId,
+      order(false, line('100'), sealed('300'), line('200'), line('999')),
+    );
 
     expect(draftLines).toEqual([
-      { title: 'Product 100 - Near Mint', quantity: 1, unitPrice: 100 },
+      { externalListingId: 'single-variant', quantity: 1, unitPrice: 100 },
       { externalListingId: SHOP_VARIANT, quantity: 1, unitPrice: 100 },
-      { title: 'Product 200 - Near Mint', quantity: 1, unitPrice: 100 },
+      { externalListingId: 'new-variant', quantity: 1, unitPrice: 100 },
+      { title: 'Product 999 - Near Mint', quantity: 1, unitPrice: 100 },
     ]);
+    // Sealed listings are left as the operator has them.
+    expect(activated).toEqual(['single-variant', 'new-variant']);
+    expect(made.warnings).toEqual([]);
     expect(await onHand(single)).toBe(3);
     expect(await onHand(box)).toBe(5);
 
@@ -489,6 +511,30 @@ describeDb('pickup orders', () => {
     // Taken whatever the line looks like.
     expect(await onHand(single)).toBe(2);
     expect(await onHand(box)).toBe(4);
+  });
+
+  it('does not put a single on sale when the hub has none, or for a prepaid order', async () => {
+    await hold('100', 0, { shop: 'sold-out' });
+
+    const made = await service.create(sourceId, order(false, line('100')));
+    expect(activated).toEqual([]);
+    expect(made.warnings.join(' ')).toContain('none on hand');
+
+    await hold('200', 2, { shop: 'held' });
+    await service.create(sourceId, { ...order(true, line('200')), orderNumber: 'PREPAID-1' });
+    expect(activated).toEqual([]);
+  });
+
+  it('keeps the listing and says so when it cannot be put on sale', async () => {
+    await hold('100', 1, { shop: 'single-variant' });
+    refuseActivation = 'the product is archived';
+
+    const made = await service.create(sourceId, order(false, line('100')));
+
+    expect(draftLines).toEqual([
+      { externalListingId: 'single-variant', quantity: 1, unitPrice: 100 },
+    ]);
+    expect(made.warnings.join(' ')).toContain('the product is archived');
   });
 
   it('warns when the counter would charge or show something else', async () => {

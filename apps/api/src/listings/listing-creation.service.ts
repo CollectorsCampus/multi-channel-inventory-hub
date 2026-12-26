@@ -163,6 +163,13 @@ export interface CreateListingsRequest {
    * silently reprices a card the operator has adjusted by hand.
    */
   price?: number;
+  /** A price per item, for a run whose cards each have their own. Cents. */
+  priceFor?: ReadonlyMap<string, number>;
+  /**
+   * Per item, a listing of the same card the channel already has but this hub
+   * does not drive — so the new one joins its product instead of starting one.
+   */
+  siblingFor?: ReadonlyMap<string, string>;
   actorUserId?: string;
 }
 
@@ -418,6 +425,8 @@ export class ListingCreationService {
       const metafields = runMetafields ?? resolveMetafields(defaults, taggable);
 
       try {
+        const price = request.priceFor?.get(id) ?? request.price;
+        const siblingElsewhere = request.siblingFor?.get(id);
         result.listings.push(
           await this.createOne(request.channelInstanceId, { connector, ctx }, item, {
             optionName,
@@ -426,7 +435,8 @@ export class ListingCreationService {
             publications,
             ...(category ? { category } : {}),
             ...(vendor ? { vendor } : {}),
-            ...(request.price !== undefined ? { price: request.price } : {}),
+            ...(price !== undefined ? { price } : {}),
+            ...(siblingElsewhere ? { siblingElsewhere } : {}),
           }),
         );
       } catch (error) {
@@ -579,6 +589,7 @@ export class ListingCreationService {
       category?: string;
       vendor?: string;
       price?: number;
+      siblingElsewhere?: string;
     },
   ): Promise<CreatedListing> {
     const { catalogItem } = item.sku;
@@ -611,7 +622,8 @@ export class ListingCreationService {
 
     const siblingListingId = unvaried
       ? undefined
-      : await this.findSibling(channelInstanceId, catalogItem.id, item.id);
+      : ((await this.findSibling(channelInstanceId, catalogItem.id, item.id)) ??
+        content.siblingElsewhere);
 
     // The same split decides the title: a single names its set, sealed does not.
     const req: CreateListingRequest = { sku, title: titleFor(catalogItem, !unvaried) };

@@ -345,6 +345,7 @@ describe('inventory.import (MyPricing)', () => {
       title: 'Example Land',
       setName: 'Example Set Two',
       productLine: 'Magic',
+      collectorNumber: '250',
     });
   });
 

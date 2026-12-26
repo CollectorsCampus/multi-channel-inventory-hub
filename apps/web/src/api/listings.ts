@@ -355,3 +355,43 @@ export function useBackfillAttributes(channelInstanceId: string) {
       ),
   });
 }
+
+/** What listing every single in stock would do. */
+export interface SinglesCheck {
+  planId: string;
+  existing: number;
+  variants: number;
+  create: number;
+  drafts: number;
+  onSale: number;
+  skipped: Array<{ title: string; reason: string }>;
+}
+
+export interface SinglesBatch {
+  next: number;
+  total: number;
+  linked: number;
+  created: number;
+  variants: number;
+  published: number;
+  problems: Array<{ title: string; message: string }>;
+}
+
+export function useCheckSingles(channelInstanceId: string) {
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<SinglesCheck>(`/channels/${channelInstanceId}/listings/singles/check`, {
+        method: 'POST',
+      }),
+  });
+}
+
+export function runSinglesBatch(
+  channelInstanceId: string,
+  body: { planId: string; from: number; publish: boolean },
+): Promise<SinglesBatch> {
+  return apiFetch<SinglesBatch>(`/channels/${channelInstanceId}/listings/singles/run`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}

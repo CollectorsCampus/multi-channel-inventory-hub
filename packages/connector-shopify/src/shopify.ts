@@ -409,6 +409,10 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
       if (product.status === want) {
         return { changed: false, reason: `already ${want}` };
       }
+      // Archiving is the seller putting a product away. Nothing here brings one back.
+      if (want === 'ACTIVE' && product.status === 'ARCHIVED') {
+        return { changed: false, reason: 'the product is archived' };
+      }
 
       if (req.onlyIfSoldOut) {
         const total = product.totalInventory ?? 0;

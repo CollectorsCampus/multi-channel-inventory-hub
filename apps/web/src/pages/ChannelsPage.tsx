@@ -21,6 +21,7 @@ import {
 } from '../api/channels';
 import { SchemaForm, SecretFields } from '../components/SchemaForm';
 import { ExportComparison } from '../components/ExportComparison';
+import { SinglesListing } from '../components/SinglesListing';
 import { ApiError } from '../api/client';
 import {
   MAX_ITEMS,
@@ -382,6 +383,11 @@ function ChannelCard({ channel }: { channel: Channel }) {
         )}
 
         <ListingDefaults channel={channel} />
+
+        {channel.capabilities.includes('listing.create') &&
+          channel.capabilities.includes('listing.enumerate') && (
+            <SinglesListing channelId={channel.id} />
+          )}
 
         {/* Directly under the rules it applies: the operator edits a rule and
             the way to reach what already exists is the next thing they see. */}

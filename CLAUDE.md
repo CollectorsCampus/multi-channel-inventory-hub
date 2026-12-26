@@ -1695,6 +1695,25 @@ game merge was benched but is now unblocked (tcgcsv populated — see the Jurass
 section below). Releases take a **patch** bump each while iterating fast (0.16.12 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
+**Bringing TCGPlayer's singles in** (`matching/singles-import.service.ts`, admin,
+`/channels/:id/singles`, after 0.16.11, not yet released): one set per request so a store stays
+under the Cloudflare tunnel's timeout, serialised per channel because `intake` _adds_ to an
+item that exists. It matches rows against the source's own set (`fetchSet`), not the local
+catalogue, so an earlier source's spelling of a set does not matter, and creates catalogue
+items only for cards held. A held card keeps its count. **Total Quantity is what is on the
+shelf**: "My Store Reserve Quantity" exceeds it on many rows, so it is a setting, not stock.
+Trial on the dev database with the real export: 1,688 rows, 165 sets, all matched, about
+2½ minutes.
+
+**Listing every single on Shopify** (`listings/singles-listing.service.ts` + the pure
+`singles-plan.ts`, after 0.16.11, not yet released). Still operator-started only: a check that
+writes nothing, then batches of 10. **The store already holds about 1,300 singles as drafts**
+(sold out, hidden), so the check reads every listing and links by hub code under _any_ of the
+card's ids before creating anything; creation's own idempotency is exact-code only and
+`findSibling` sees only what the hub drives, so both would have made duplicates. A read-only
+run against the live store (2026-12-26) with the trial's 1,688 cards: 363 to link (all
+drafts), 24 variants, 1,301 new, 0 skipped. Publishing is opt-in per run.
+
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy
 
 No code changed and nothing here ships: these are **import files the operator loads from

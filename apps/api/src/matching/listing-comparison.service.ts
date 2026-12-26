@@ -28,7 +28,7 @@ import {
 const NAME_CHUNK = 400;
 
 /** What is needed to work out how many of an item are for sale. */
-const QUANTITIES = {
+export const QUANTITIES = {
   quantityOnHand: true,
   reserveQuantity: true,
   allocations: {
@@ -60,7 +60,7 @@ interface Quantities {
  * How many of an item a channel should be listing: its own share where it has
  * one, else the pool a new link would list. Never simply what is on hand.
  */
-function saleQuantity(item: Quantities, channelInstanceId: string) {
+export function saleQuantity(item: Quantities, channelInstanceId: string) {
   const allocations = item.allocations as Array<AllocationView & Quantities['allocations'][number]>;
   const own = allocations.find((a) => a.channelInstanceId === channelInstanceId);
   const pool = computePool({

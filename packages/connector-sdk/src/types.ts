@@ -427,6 +427,8 @@ export interface ListingDescription {
   /** The product's name as the platform spells it. */
   title: string;
   setName?: string;
+  /** The number printed on a card, verbatim, where the platform gives one. */
+  collectorNumber?: string;
   /**
    * The platform's grouping above a set — "Pokemon", "Deck Boxes". On a
    * marketplace whose catalogue the hub also ingests, this is the catalogue's

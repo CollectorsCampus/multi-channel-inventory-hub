@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  IsBoolean,
 } from 'class-validator';
 import { MAX_ITEMS } from './listing-creation.service';
 import { IntakeDto } from '../inventory/inventory.dto';
@@ -220,4 +221,20 @@ export class ListTagsQueryDto {
   @IsInt()
   @Min(1)
   limit?: number;
+}
+
+export class RunSinglesDto {
+  @ApiProperty({ description: 'From the check.' })
+  @IsString()
+  @MaxLength(64)
+  planId!: string;
+
+  @ApiProperty({ description: 'Where this batch starts.' })
+  @IsInt()
+  @Min(0)
+  from!: number;
+
+  @ApiProperty({ description: 'Put them on sale, rather than leaving drafts.' })
+  @IsBoolean()
+  publish!: boolean;
 }

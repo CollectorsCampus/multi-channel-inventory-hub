@@ -5,12 +5,14 @@ import type { AuthenticatedPrincipal } from '../auth/auth-provider.interface';
 import { ListingCreationService } from './listing-creation.service';
 import { ListingImagesService } from './listing-images.service';
 import { ListingAttributesService } from './listing-attributes.service';
+import { SinglesListingService } from './singles-listing.service';
 import {
   BackfillAttributesDto,
   CreateListingsDto,
   IntakeAndListDto,
   ListTagsQueryDto,
   PushListingImagesDto,
+  RunSinglesDto,
 } from './listings.dto';
 
 /**
@@ -27,7 +29,36 @@ export class ListingsController {
     private readonly creation: ListingCreationService,
     private readonly images: ListingImagesService,
     private readonly backfill: ListingAttributesService,
+    private readonly singles: SinglesListingService,
   ) {}
+
+  @Post('singles/check')
+  @RequireRole('admin')
+  @ApiOperation({
+    summary: 'What listing every single in stock would do. Changes nothing.',
+    description:
+      'Reads the whole store once: cards already there are to be linked, a card with another ' +
+      'condition there gets a variant, and the rest are new products.',
+  })
+  checkSingles(@Param('id') channelInstanceId: string) {
+    return this.singles.check(channelInstanceId);
+  }
+
+  @Post('singles/run')
+  @RequireRole('admin')
+  @ApiOperation({
+    summary: 'List the next batch of the checked singles.',
+    description:
+      'New products are drafts unless `publish` is set, which also puts the existing drafts ' +
+      'in the check on sale.',
+  })
+  runSingles(
+    @Param('id') channelInstanceId: string,
+    @Body() body: RunSinglesDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return this.singles.run(channelInstanceId, body, user.userId);
+  }
 
   @Get('attributes/pending')
   @RequireRole('editor')

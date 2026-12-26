@@ -231,6 +231,11 @@ export const CAPABILITIES = [
   'orders.import',
   /** Parse an operator-supplied inventory export into live listing state. */
   'inventory.import',
+  /**
+   * Render a file that lowers quantities on the platform, from its own export.
+   * For a platform whose upload takes a change rather than a figure.
+   */
+  'inventory.reduce',
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -265,6 +270,7 @@ export const CAPABILITY_METHODS = {
   'listing.export': 'exportListings',
   'orders.import': 'importOrders',
   'inventory.import': 'importInventory',
+  'inventory.reduce': 'exportReductions',
 } as const satisfies Record<Capability, string>;
 
 /**

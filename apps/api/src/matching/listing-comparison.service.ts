@@ -6,6 +6,8 @@ import { pickAttribution } from '../catalog/catalog.service';
 import { MinIntervalLimiter, intervalFor } from '../catalog/rate-limiter';
 import { computeListedQuantity, computePool, type AllocationView } from '../inventory/allocation';
 import { crossLink, type CrossLinkItem } from './cross-link';
+import { planReductions, type ReductionFacts, type ReductionRow } from './reductions';
+import { readLines } from '../pickups/pickup-lines';
 import {
   NON_SINGLE_CONDITIONS,
   compareListings,
@@ -77,10 +79,27 @@ export function saleQuantity(item: Quantities, channelInstanceId: string) {
   };
 }
 
+/** How far back a sale elsewhere explains a platform still listing the card. */
+const SOLD_WINDOW_DAYS = 30;
+
+/** The activity-log operation recording a file of reductions. */
+export const REDUCTIONS_OPERATION = 'reductions.export';
+
 export interface ComparisonReport extends CompareResult {
+  /** Linked listings holding more than they should. Covers singles whatever the scope. */
+  reductions: ReductionRow[];
   filename: string;
   scope: CompareScope;
   problems: ImportProblem[];
+}
+
+function decodePayload(payload: string | null): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(payload ?? '{}');
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -153,6 +172,7 @@ export class ListingComparisonService {
     channelInstanceId: string,
     file: { filename: string; content: Buffer },
     scope: CompareScope,
+    receivedAt: Date = new Date(),
   ): Promise<ComparisonReport> {
     const { connector, ctx, displayName } = await this.channels.resolve(channelInstanceId);
 
@@ -205,7 +225,92 @@ export class ListingComparisonService {
       scope,
       problems: parsed.problems,
       ...compareListings({ listings, scope, linked, catalog, ledger }),
+      reductions: planReductions(
+        listings,
+        linked,
+        await this.reductionFacts(channelInstanceId, receivedAt),
+      ),
     };
+  }
+
+  private async reductionFacts(
+    channelInstanceId: string,
+    receivedAt: Date,
+  ): Promise<ReductionFacts> {
+    const since = new Date(Date.now() - SOLD_WINDOW_DAYS * 86_400_000);
+    const [allocations, sales, pickups, files] = await Promise.all([
+      this.prisma.channelAllocation.findMany({
+        where: { externalListingId: { not: null } },
+        select: { inventoryItemId: true, channelInstanceId: true, externalListingId: true },
+      }),
+      this.prisma.syncEvent.findMany({
+        where: {
+          direction: 'inbound',
+          entityType: 'order',
+          operation: 'sale',
+          ts: { gte: receivedAt < since ? receivedAt : since },
+          // An oversold sale was applied; an unlinked one carries a detail.
+          OR: [{ outcome: 'ok' }, { outcome: 'conflict', detail: null }],
+        },
+        select: { channelInstanceId: true, payload: true, ts: true },
+      }),
+      this.prisma.pickupOrder.findMany({
+        where: {
+          sourceChannelInstanceId: channelInstanceId,
+          status: { in: ['creating', 'open', 'completing'] },
+        },
+        select: { lines: true },
+      }),
+      this.prisma.syncEvent.findMany({
+        where: {
+          channelInstanceId,
+          operation: REDUCTIONS_OPERATION,
+          ts: { gte: receivedAt },
+        },
+        select: { payload: true },
+      }),
+    ]);
+
+    const itemOf = new Map(
+      allocations.map((a) => [`${a.channelInstanceId}\n${a.externalListingId}`, a.inventoryItemId]),
+    );
+    const soldElsewhere = new Map<string, { quantity: number; lastAt: Date }>();
+    const soldThereSince = new Set<string>();
+
+    for (const event of sales) {
+      const body = decodePayload(event.payload);
+      const sale = body.sale as { externalListingId?: string; quantity?: number } | undefined;
+      const itemId =
+        (body.inventoryItemId as string | undefined) ??
+        itemOf.get(`${event.channelInstanceId}\n${sale?.externalListingId}`);
+      if (!itemId || !sale?.quantity) continue;
+
+      if (event.channelInstanceId === channelInstanceId) {
+        if (event.ts > receivedAt) soldThereSince.add(itemId);
+        continue;
+      }
+      if (event.ts < since) continue;
+      const seen = soldElsewhere.get(itemId);
+      soldElsewhere.set(itemId, {
+        quantity: (seen?.quantity ?? 0) + sale.quantity,
+        lastAt: seen && seen.lastAt > event.ts ? seen.lastAt : event.ts,
+      });
+    }
+
+    const awaitingPickup = new Map<string, number>();
+    for (const line of pickups.flatMap((p) => readLines(p.lines))) {
+      if (!line.inventoryItemId || line.recorded) continue;
+      awaitingPickup.set(
+        line.inventoryItemId,
+        (awaitingPickup.get(line.inventoryItemId) ?? 0) + line.quantity,
+      );
+    }
+
+    const alreadyInFile = new Set(
+      files.flatMap((f) => (decodePayload(f.payload).listingIds as string[] | undefined) ?? []),
+    );
+
+    return { awaitingPickup, soldElsewhere, soldThereSince, alreadyInFile };
   }
 
   /** Every allocation on this channel that already carries a listing id. */

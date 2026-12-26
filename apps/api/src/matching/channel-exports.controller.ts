@@ -1,10 +1,21 @@
-import { BadRequestException, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { RequireRole } from '../auth/decorators';
 import { ChannelFilesService } from '../channels/channel-files.service';
 import { ChannelExportsService } from './channel-exports.service';
 import { cleanFilename } from './upload';
+import { ReductionFileDto } from './matching.dto';
 
 /**
  * A platform's own inventory exports, received and kept (TCGPlayer's pricing file).
@@ -84,6 +95,30 @@ export class ChannelExportsController {
       filename: cleanFilename(filename),
       content,
     });
+  }
+
+  @Post(':exportId/reductions')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Download a file that lowers the chosen listings on the platform.',
+    description:
+      'Built from the newest stored export, which must be under an hour old. Lowers each ' +
+      'listing to what is for sale here, less copies held for pickup orders. Uploading the ' +
+      'file twice takes the quantity off twice.',
+  })
+  async reductionFile(
+    @Param('id') channelInstanceId: string,
+    @Param('exportId') exportId: string,
+    @Body() body: ReductionFileDto,
+    @Res() reply: FastifyReply,
+  ): Promise<void> {
+    const file = await this.exports.reductionFile(channelInstanceId, exportId, body.listingIds);
+    await reply
+      .status(200)
+      .header('Content-Type', file.contentType)
+      .header('Content-Disposition', `attachment; filename="${cleanFilename(file.filename)}"`)
+      .header('Cache-Control', 'no-store')
+      .send(file.content);
   }
 
   @Get('status')

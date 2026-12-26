@@ -3,11 +3,23 @@ import { hasCapability } from '@hub/connector-sdk';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChannelContextFactory } from '../connectors/channel-context.service';
 import { ConnectorRegistry } from '../connectors/connector-registry.service';
-import { ListingComparisonService, type ComparisonReport } from './listing-comparison.service';
+import {
+  ListingComparisonService,
+  REDUCTIONS_OPERATION,
+  type ComparisonReport,
+} from './listing-comparison.service';
+import { SyncEventService } from '../sync/sync-event.service';
 import type { CompareScope } from './compare';
 
 /** How many exports a channel keeps. Enough to look back a few days, no more. */
 export const EXPORTS_KEPT = 10;
+
+/**
+ * How old an export may be and still have quantities taken off it. A sale on
+ * the platform that reaches the hub after the export was read would otherwise
+ * be subtracted twice.
+ */
+export const REDUCTION_MAX_AGE_MS = 60 * 60_000;
 
 export type ExportSource = 'upload' | 'extension';
 
@@ -43,6 +55,7 @@ export class ChannelExportsService {
     private readonly channels: ChannelContextFactory,
     private readonly comparison: ListingComparisonService,
     private readonly registry: ConnectorRegistry,
+    private readonly syncEvents: SyncEventService,
   ) {}
 
   /**
@@ -175,6 +188,7 @@ export class ChannelExportsService {
       channelInstanceId,
       { filename: row.filename, content: Buffer.from(row.content, 'utf8') },
       scope,
+      row.receivedAt,
     );
 
     // Stamped after the comparison succeeds, so a failed one is not reported
@@ -185,6 +199,62 @@ export class ChannelExportsService {
     });
 
     return { ...report, export: summarize(stamped) };
+  }
+
+  /**
+   * The upload file that lowers the chosen listings on the platform. The
+   * amounts are worked out here, never taken from the request.
+   */
+  async reductionFile(channelInstanceId: string, exportId: string, listingIds: string[]) {
+    const { connector, ctx } = await this.channels.resolve(channelInstanceId);
+    if (!hasCapability(connector.capabilities, 'inventory.reduce')) {
+      throw new BadRequestException(
+        `${connector.displayName} has no upload file that lowers quantities.`,
+      );
+    }
+
+    const row = await this.prisma.channelExport.findFirst({
+      where: { channelInstanceId },
+      orderBy: { receivedAt: 'desc' },
+    });
+    if (!row || row.id !== exportId) {
+      throw new BadRequestException('A newer export has arrived. Compare it first.');
+    }
+    if (Date.now() - row.receivedAt.getTime() > REDUCTION_MAX_AGE_MS) {
+      throw new BadRequestException(
+        `That export is over an hour old. Download a new one from ${connector.displayName} ` +
+          `and compare it, so nothing is taken off twice.`,
+      );
+    }
+
+    const file = { filename: row.filename, content: Buffer.from(row.content, 'utf8') };
+    const report = await this.comparison.compare(channelInstanceId, file, 'all', row.receivedAt);
+
+    const wanted = new Set(listingIds);
+    const chosen = report.reductions.filter((r) => wanted.has(r.externalListingId) && !r.blocked);
+    if (chosen.length !== wanted.size) {
+      throw new BadRequestException(
+        'Some of those listings no longer need lowering, or are already in a file. ' +
+          'Compare the export again.',
+      );
+    }
+
+    const reductions = chosen.map((r) => ({ externalListingId: r.externalListingId, by: r.by }));
+    const made = await connector.exportReductions!(ctx, file, reductions);
+
+    const cards = reductions.reduce((total, r) => total + r.by, 0);
+    await this.syncEvents.record({
+      direction: 'outbound',
+      channelInstanceId,
+      entityType: 'channel',
+      entityId: channelInstanceId,
+      operation: REDUCTIONS_OPERATION,
+      outcome: 'ok',
+      detail: `A file lowering ${reductions.length} listing(s) by ${cards} was made.`,
+      payload: { exportId, listingIds: reductions.map((r) => r.externalListingId), reductions },
+    });
+
+    return made;
   }
 
   private async prune(channelInstanceId: string): Promise<void> {

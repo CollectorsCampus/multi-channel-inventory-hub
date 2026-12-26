@@ -3264,6 +3264,17 @@ _How do I clear my live inventory_.
   when the My Store channel is on, and `Pending Quantity` appears in their glossary. Add
   these to the connector's `known` set or every such export reports unrecognised columns.
 
+**Quantities can now be lowered, by a second file** (`inventory.reduce`, after 0.16.13). The
+price export still writes `0`. "Lower TCGPlayer" on the comparison takes the operator's own
+`MyPricing` rows, sets a negative `Add to Quantity`, and relies on a **fresh export** instead of
+bookkeeping: the change is worked out from what TCGPlayer holds now, so a new export after the
+upload shows nothing left to do. The guards are in `ChannelExportsService.reductionFile` — newest
+export only, under an hour old, one file per listing per export, and blocked where TCGPlayer's
+own sale was recorded after the export. `matching/reductions.ts` only **suggests** a row where
+sales on other channels (the `sale` sync events) cover the whole difference: TCGPlayer above the
+hub can also be intake done on TCGPlayer. Nothing stops the same file being uploaded twice.
+**Not yet tried on the live account** — negative values are from their documentation.
+
 **What the export therefore does.** An additive-only column makes "set the quantity to N"
 inexpressible, and a delta (`desired − listedQuantity`) would **not be idempotent** —
 uploading the same file twice applies it twice, contradicting the "re-uploading is always
@@ -3463,11 +3474,9 @@ Five things are deliberately unfinished — 5 is closed and kept for its constra
 a choice someone should make rather than
 a defect to fix, and none blocks anything else.
 
-1. **TCGPlayer quantity sync does not exist.** The export carries price only, because their
-   CSV can express a delta but never an absolute, and a delta is not safe to re-upload.
-   Restoring it means tracking per allocation how much has already been sent — a real
-   feature, not a tweak. Price sync plus drift reporting may well be enough, given intake
-   happens on TCGPlayer's side anyway.
+1. **TCGPlayer quantity sync is one-way and operator-run.** The price export carries no
+   quantity; the "Lower TCGPlayer" file (see Upload semantics) takes off cards from a fresh
+   export. Nothing raises a count there, because intake happens on TCGPlayer's side.
 2. **The query console's audit trail is a log line, not a table.** Deliberate; a queryable
    trail needs its own model and retention story.
 3. **Which marketplace to connect next.** Candidates and the questions to settle before

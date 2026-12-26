@@ -2360,10 +2360,9 @@ function FileTransport({ channel }: { channel: Channel }) {
 
       {canExport && (
         <p className="field-hint">
-          The download sets <strong>prices only</strong>. TCGPlayer&apos;s import can add to or
-          subtract from a quantity but cannot set one, and a file that added stock every time you
-          sent it would not be safe to re-upload — so quantities stay yours to manage there. Upload
-          their inventory export back here to see where the two disagree.
+          This download sets <strong>prices only</strong>. To take off cards sold elsewhere, compare
+          their inventory export under <em>Compare &amp; link listings</em> below: it makes a
+          separate upload file that lowers quantities.
         </p>
       )}
 

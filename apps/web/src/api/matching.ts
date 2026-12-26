@@ -236,7 +236,35 @@ export interface ExportStatus {
   lastCompared: ExportSummary | null;
 }
 
+export interface ReductionRow {
+  externalListingId: string;
+  inventoryItemId: string;
+  name: string;
+  setName: string | null;
+  condition: string;
+  platformQuantity: number;
+  target: number;
+  by: number;
+  soldElsewhere: number;
+  lastSoldAt?: string;
+  awaitingPickup: number;
+  suggested: boolean;
+  blocked?: string;
+}
+
+/** The upload file that lowers the chosen listings; the amounts are the server's. */
+export function useReductionFile(channelInstanceId: string) {
+  return useMutation({
+    mutationFn: ({ exportId, listingIds }: { exportId: string; listingIds: string[] }) =>
+      apiFetch<string>(`/channels/${channelInstanceId}/exports/${exportId}/reductions`, {
+        method: 'POST',
+        body: JSON.stringify({ listingIds }),
+      }),
+  });
+}
+
 export interface ComparisonReport {
+  reductions: ReductionRow[];
   /** The stored export this report was read from. */
   export: ExportSummary;
   filename: string;

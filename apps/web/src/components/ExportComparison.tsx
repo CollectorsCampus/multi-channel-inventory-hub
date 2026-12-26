@@ -5,6 +5,7 @@ import { useLocalSearch, type CatalogCandidate } from '../api/catalog';
 import { SKU_CONDITIONS, SKU_LANGUAGES } from '../constants';
 import { SinglesImport } from './SinglesImport';
 import { CrossChannelLinks } from './CrossChannelLinks';
+import { LowerQuantities } from './LowerQuantities';
 import { timeAgo } from '../timeAgo';
 import { searchStart } from '../searchStart';
 import {
@@ -201,10 +202,19 @@ function ComparisonResult({
         not in the file.
       </p>
 
+      {report.reductions.length > 0 && (
+        <LowerQuantities key={report.export.comparedAt} channelId={channelId} report={report} />
+      )}
+
       {differing.length > 0 && (
         <CountPicker
           channelId={channelId}
           rows={differing}
+          soldHere={
+            new Set(
+              report.reductions.filter((r) => r.soldElsewhere > 0).map((r) => r.externalListingId),
+            )
+          }
           adopted={adopted}
           onAdopted={onAdopted}
         />
@@ -660,11 +670,14 @@ function ListingCell({ row }: { row: CompareRow }) {
 function CountPicker({
   channelId,
   rows,
+  soldHere,
   adopted,
   onAdopted,
 }: {
   channelId: string;
   rows: CompareRow[];
+  /** Listings above the hub's count because of sales elsewhere: lower those there. */
+  soldHere: Set<string>;
   adopted: Record<string, number>;
   onAdopted: (inventoryItemId: string, quantity: number) => void;
 }) {
@@ -688,7 +701,11 @@ function CountPicker({
   const rank = (row: CompareRow) => (row.likelySold ? (row.item!.alsoOn.length > 0 ? 0 : 1) : 2);
   const ordered = [...rows].sort((a, b) => rank(a) - rank(b));
   const pending = ordered.filter(
-    (row) => forSaleOf(row) !== row.platformQuantity && row.item!.settable && !listsHeld(row),
+    (row) =>
+      forSaleOf(row) !== row.platformQuantity &&
+      row.item!.settable &&
+      !listsHeld(row) &&
+      !soldHere.has(row.externalListingId),
   );
   const sold = pending.filter((row) => row.likelySold);
   const soldElsewhere = sold.filter((row) => row.item!.alsoOn.length > 0);
@@ -823,7 +840,8 @@ function CountPicker({
             const forSale = forSaleOf(row);
             const held = heldBack(row);
             const agreed = forSale === row.platformQuantity;
-            const tickable = !agreed && item.settable && !listsHeld(row);
+            const sold = soldHere.has(row.externalListingId);
+            const tickable = !agreed && item.settable && !listsHeld(row) && !sold;
             return (
               <tr key={row.externalListingId}>
                 <td className="check-col">
@@ -849,7 +867,13 @@ function CountPicker({
                       <span className="chip severity-warning">Probably sold</span>
                     </span>
                   )}
-                  {!agreed && listsHeld(row) && (
+                  {!agreed && sold && (
+                    <span className="cell-sub severity-warning">
+                      Sold elsewhere — lower it on TCGPlayer, above. Setting the hub to TCGPlayer
+                      would put the sold copy back.
+                    </span>
+                  )}
+                  {!agreed && !sold && listsHeld(row) && (
                     <span className="cell-sub severity-warning">
                       TCGPlayer is still listing what you hold back — lower it there. If you really
                       have more, setting it here raises on hand to {row.platformQuantity + held}.
@@ -878,7 +902,7 @@ function CountPicker({
                 <td>
                   {agreed ? (
                     <span className="outcome-ok">Updated</span>
-                  ) : !item.settable ? null : (
+                  ) : !item.settable || sold ? null : (
                     <button
                       type="button"
                       className="ghost"

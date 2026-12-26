@@ -19,6 +19,7 @@ import type {
   ExportedFile,
   ImportResult,
   ImportedFile,
+  QuantityReduction,
   ListMetafieldsRequest,
   ListPublicationsRequest,
   ListTagsRequest,
@@ -261,6 +262,12 @@ export interface Connector {
   exportListings?(ctx: Ctx, req: ExportListingsRequest): Promise<ExportedFile>;
   importOrders?(ctx: Ctx, file: ImportedFile): Promise<ImportResult<NormalizedEvent>>;
   importInventory?(ctx: Ctx, file: ImportedFile): Promise<ImportResult<LiveListingState>>;
+  /** `current` is the platform's own inventory export the reductions were worked out from. */
+  exportReductions?(
+    ctx: Ctx,
+    current: ImportedFile,
+    reductions: QuantityReduction[],
+  ): Promise<ExportedFile>;
 }
 
 /** Minimal structural type; the core only passes this to a JSON Schema form renderer. */

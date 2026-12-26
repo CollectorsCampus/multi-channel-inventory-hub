@@ -55,7 +55,12 @@ describe('declaration', () => {
   it('is a manual channel, since a human moves every byte', () => {
     // The UI must not present this as if it were live, and reconciliation must
     // not read its staleness as drift.
-    expect(connector.capabilities).toEqual(['listing.export', 'orders.import', 'inventory.import']);
+    expect(connector.capabilities).toEqual([
+      'listing.export',
+      'orders.import',
+      'inventory.import',
+      'inventory.reduce',
+    ]);
   });
 
   it('asks for no credentials, because there is nothing to authenticate against', () => {
@@ -584,3 +589,36 @@ function prependHeader(file: ImportedFile, header: string): ImportedFile {
     ),
   };
 }
+
+describe('lowering quantities', () => {
+  const connector = createTcgPlayerConnector();
+  const current = {
+    filename: 'MyPricing.csv',
+    content: Buffer.from(
+      'TCGplayer Id,Product Name,Condition,Total Quantity,Add to Quantity,TCG Marketplace Price\r\n' +
+        '"1","Pikachu, ex","Near Mint","3","0","1.50"\r\n' +
+        '"2","Charizard ex","Near Mint","1","0","9.00"\r\n',
+    ),
+  };
+  const ctx = {} as Parameters<NonNullable<typeof connector.exportReductions>>[0];
+
+  it('writes only the rows being lowered, with a negative Add to Quantity', async () => {
+    const file = await connector.exportReductions!(ctx, current, [
+      { externalListingId: '1', by: 2 },
+    ]);
+
+    expect(file.content.toString('utf8')).toBe(
+      'TCGplayer Id,Product Name,Condition,Total Quantity,Add to Quantity,TCG Marketplace Price\r\n' +
+        '"1","Pikachu, ex","Near Mint","3","-2","1.50"\r\n',
+    );
+  });
+
+  it('refuses to take off more than is listed, or from a listing not in the file', async () => {
+    await expect(
+      connector.exportReductions!(ctx, current, [{ externalListingId: '2', by: 2 }]),
+    ).rejects.toThrow(/holds 1/);
+    await expect(
+      connector.exportReductions!(ctx, current, [{ externalListingId: '9', by: 1 }]),
+    ).rejects.toThrow(/no listing 9/);
+  });
+});

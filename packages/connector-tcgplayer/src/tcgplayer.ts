@@ -10,6 +10,7 @@ import type {
   ListingDescription,
   LiveListingState,
   NormalizedEvent,
+  QuantityReduction,
 } from '@hub/connector-sdk';
 import { findHeader, parseCsv, parseMoneyToCents, parseQuantity, toCsv } from './csv';
 import { formatCondition, parseCondition, toPrinting } from './condition';
@@ -69,7 +70,7 @@ export function createTcgPlayerConnector(): Connector {
     // TCGPlayer login stays entirely on their side of the round trip.
     secretFields: [],
 
-    capabilities: ['listing.export', 'orders.import', 'inventory.import'],
+    capabilities: ['listing.export', 'orders.import', 'inventory.import', 'inventory.reduce'],
 
     // Nothing here talks to a network, so there is no remote allowance to
     // respect. The core still expects a declared limit, and one file operation a
@@ -354,6 +355,62 @@ export function createTcgPlayerConnector(): Connector {
       });
 
       return { records, problems };
+    },
+
+    // -----------------------------------------------------------------------
+    // inventory.reduce
+    // -----------------------------------------------------------------------
+
+    /**
+     * The operator's own `MyPricing` rows, unchanged except for a negative
+     * `Add to Quantity` — the one way their upload can lower a count.
+     *
+     * Only the rows being lowered are written; a row left out is left alone.
+     * **Uploading the file twice takes the quantity off twice**, so the core
+     * only builds it from a fresh export.
+     */
+    async exportReductions(
+      _ctx: Ctx,
+      current: ImportedFile,
+      reductions: QuantityReduction[],
+    ): Promise<ExportedFile> {
+      const table = parseCsv(current.content.toString('utf8'));
+      const match = matchFormat(table, MY_PRICING);
+      if (!match.ok) {
+        throw new Error(describeMismatch(MY_PRICING, match.missing, table.headers));
+      }
+      const addColumn = findHeader(table.headers, ['Add to Quantity']);
+      if (!addColumn) {
+        throw new Error(
+          'This export has no "Add to Quantity" column, so it cannot lower anything.',
+        );
+      }
+
+      const wanted = new Map(reductions.map((r) => [r.externalListingId, r.by]));
+      const rows: Array<Record<string, string>> = [];
+
+      for (const row of table.rows) {
+        const id = row[match.columns.tcgplayerId] ?? '';
+        const by = wanted.get(id);
+        if (by === undefined) continue;
+        const held = parseQuantity(row[match.columns.totalQuantity]) ?? 0;
+        if (!Number.isInteger(by) || by < 1 || by > held) {
+          throw new Error(`Cannot take ${by} off listing ${id}, which holds ${held}.`);
+        }
+        rows.push({ ...row, [addColumn]: String(-by) });
+        wanted.delete(id);
+      }
+
+      if (wanted.size > 0) {
+        throw new Error(`The export has no listing ${[...wanted.keys()].join(', ')}.`);
+      }
+
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+      return {
+        filename: `tcgplayer-lower-quantities-${stamp}.csv`,
+        contentType: 'text/csv',
+        content: Buffer.from(toCsv(table.headers, rows, { quoteValues: true }), 'utf8'),
+      };
     },
   };
 }

@@ -5,6 +5,7 @@ import type { Ctx } from '@hub/connector-sdk';
 import { ChannelExportsService, EXPORTS_KEPT } from './channel-exports.service';
 import { ListingComparisonService } from './listing-comparison.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { SyncEventService } from '../sync/sync-event.service';
 import type { ChannelContextFactory } from '../connectors/channel-context.service';
 import type { ConnectorRegistry } from '../connectors/connector-registry.service';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -82,6 +83,8 @@ describeDb('ChannelExportsService', () => {
     await prisma.catalogExternalRef.deleteMany();
     await prisma.catalogItem.deleteMany();
     await prisma.channelExport.deleteMany();
+    await prisma.syncEvent.deleteMany();
+    await prisma.pickupOrder.deleteMany();
     await prisma.channelInstance.deleteMany();
 
     const channel = await prisma.channelInstance.create({
@@ -110,6 +113,7 @@ describeDb('ChannelExportsService', () => {
       channels,
       new ListingComparisonService(prisma as unknown as PrismaService, channels),
       { has: () => true, get: () => connector } as unknown as ConnectorRegistry,
+      new SyncEventService(prisma as unknown as PrismaService),
     );
   });
 
@@ -198,6 +202,130 @@ describeDb('ChannelExportsService', () => {
     expect(await exports.targets()).toEqual([
       { id: channelId, displayName: 'Collector Store', connectorKey: 'tcgplayer' },
     ]);
+  });
+
+  describe('lowering TCGPlayer', () => {
+    let itemId: string;
+    let shopId: string;
+
+    beforeEach(async () => {
+      const item = await inventory.createInventoryItem({
+        name: 'Phantasmal Flames Booster Bundle',
+        game: 'Pokemon',
+        setName: 'ME02: Phantasmal Flames',
+        condition: 'SEALED',
+        quantityOnHand: 4,
+      });
+      itemId = item.inventoryItemId;
+      shopId = (
+        await prisma.channelInstance.create({
+          data: { connectorKey: 'shopify', displayName: 'Shop', config: '{}' },
+        })
+      ).id;
+      await prisma.channelAllocation.createMany({
+        data: [
+          {
+            inventoryItemId: itemId,
+            channelInstanceId: channelId,
+            mode: 'pooled',
+            externalListingId: '5550001',
+          },
+          {
+            inventoryItemId: itemId,
+            channelInstanceId: shopId,
+            mode: 'pooled',
+            externalListingId: 'shop-variant',
+          },
+        ],
+      });
+    });
+
+    /** A sale as the inbound worker logs it. */
+    const sold = (channel: string, listing: string, quantity: number) =>
+      prisma.syncEvent.create({
+        data: {
+          direction: 'inbound',
+          channelInstanceId: channel,
+          entityType: 'order',
+          entityId: `sale-${channel}-${listing}-${quantity}`,
+          operation: 'sale',
+          outcome: 'ok',
+          payload: JSON.stringify({ sale: { externalListingId: listing, quantity } }),
+        },
+      });
+
+    const receive = (qty: number) =>
+      exports.store(channelId, { filename: 'p.csv', content: exportWith(qty) }, 'extension');
+
+    const plan = async () => (await exports.compareLatest(channelId, 'non-singles')).reductions;
+
+    it('ticks a card sold in the shop, and writes a file that takes it off once', async () => {
+      await sold(shopId, 'shop-variant', 2);
+      const stored = await receive(6);
+
+      expect(await plan()).toMatchObject([
+        { platformQuantity: 6, target: 4, by: 2, soldElsewhere: 2, suggested: true },
+      ]);
+
+      const file = await exports.reductionFile(channelId, stored.id, ['5550001']);
+      const [header, line] = file.content.toString('utf8').split('\r\n');
+      const columns = header!.split(',');
+      const cells = line!.slice(1, -1).split('","');
+      expect(cells[columns.indexOf('Add to Quantity')]).toBe('-2');
+      // Everything else is their own row, price included.
+      expect(cells[columns.indexOf('TCG Marketplace Price')]).toBe('29.99');
+      expect(cells[columns.indexOf('Total Quantity')]).toBe('6');
+
+      expect((await plan())[0]).toMatchObject({ suggested: false, blocked: /Already in a file/ });
+      await expect(exports.reductionFile(channelId, stored.id, ['5550001'])).rejects.toThrow(
+        /already in a file/,
+      );
+    });
+
+    it('leaves a card nobody sold elsewhere unticked: it may be new stock there', async () => {
+      await receive(6);
+
+      expect(await plan()).toMatchObject([{ by: 2, soldElsewhere: 0, suggested: false }]);
+    });
+
+    it('counts copies held for a pickup order as already gone from TCGPlayer', async () => {
+      await prisma.pickupOrder.create({
+        data: {
+          sourceChannelInstanceId: channelId,
+          shopChannelInstanceId: shopId,
+          orderNumber: 'ORDER-1',
+          prepaid: false,
+          status: 'open',
+          lines: JSON.stringify([{ inventoryItemId: itemId, quantity: 1 }]),
+        },
+      });
+      await sold(shopId, 'shop-variant', 1);
+      await receive(4);
+
+      expect(await plan()).toMatchObject([{ target: 3, by: 1, awaitingPickup: 1 }]);
+    });
+
+    it('will not lower from an export older than a sale TCGPlayer made', async () => {
+      await sold(shopId, 'shop-variant', 2);
+      const stored = await receive(6);
+      await sold(channelId, '5550001', 1);
+
+      expect((await plan())[0]).toMatchObject({ blocked: /sale there/ });
+      await expect(exports.reductionFile(channelId, stored.id, ['5550001'])).rejects.toThrow();
+    });
+
+    it('will not make a file from an export over an hour old', async () => {
+      await sold(shopId, 'shop-variant', 2);
+      const stored = await receive(6);
+      await prisma.channelExport.update({
+        where: { id: stored.id },
+        data: { receivedAt: new Date(Date.now() - 2 * 60 * 60_000) },
+      });
+
+      await expect(exports.reductionFile(channelId, stored.id, ['5550001'])).rejects.toThrow(
+        /over an hour old/,
+      );
+    });
   });
 
   it('says plainly when there is nothing to compare', async () => {

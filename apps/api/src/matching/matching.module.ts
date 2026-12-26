@@ -4,6 +4,7 @@ import { CatalogIngestModule } from '../catalog/catalog-ingest.module';
 import { ChannelsModule } from '../channels/channels.module';
 import { ConnectorsModule } from '../connectors/connectors.module';
 import { InventoryModule } from '../inventory/inventory.module';
+import { SyncModule } from '../sync/sync.module';
 import { MatchingService } from './matching.service';
 import { MatchingController } from './matching.controller';
 import { ListingComparisonService } from './listing-comparison.service';
@@ -19,7 +20,14 @@ import { SinglesImportController } from './singles-import.controller';
  * platform's own exports (`ChannelExport`), which a comparison reads.
  */
 @Module({
-  imports: [CatalogModule, CatalogIngestModule, ChannelsModule, ConnectorsModule, InventoryModule],
+  imports: [
+    CatalogModule,
+    CatalogIngestModule,
+    ChannelsModule,
+    ConnectorsModule,
+    InventoryModule,
+    SyncModule,
+  ],
   controllers: [
     MatchingController,
     ChannelExportsController,

@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsIn,
@@ -130,6 +132,15 @@ export class ConfirmMatchesDto {
   @IsOptional()
   @IsBoolean()
   writeSkuToChannel?: boolean;
+}
+
+export class ReductionFileDto {
+  @ApiProperty({ type: [String], description: 'The listings to lower, by the platform’s id.' })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(5000)
+  @IsString({ each: true })
+  listingIds!: string[];
 }
 
 export class LinkItemDto {

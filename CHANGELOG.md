@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Lower TCGPlayer quantities from the hub.** Comparing a pricing export now lists the linked cards TCGPlayer holds more of than you have for sale, and makes an upload file that takes the ticked ones off. Cards sold on another channel start ticked; the rest may be stock added on TCGPlayer and do not. Copies held for pickup orders count as already gone. A file is made only from an export under an hour old, and a listing goes in one file per export. Upload it once: a second upload subtracts again.
+
 ## [0.16.13] — 2026-12-26
 
 Pickup orders use the shop's listings for singles. No migration.

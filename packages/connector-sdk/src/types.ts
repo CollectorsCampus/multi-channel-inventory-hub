@@ -672,6 +672,13 @@ export interface ImportedFile {
   content: Buffer;
 }
 
+/** How many of one listing to take off. Decided by the core, never a connector. */
+export interface QuantityReduction {
+  externalListingId: string;
+  /** A positive whole number. */
+  by: number;
+}
+
 export interface ExportListingsRequest {
   listings: Array<
     ListingRef & {

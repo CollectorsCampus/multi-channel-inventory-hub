@@ -14,6 +14,8 @@ import {
   type StockUpdateResult,
 } from '../api/inventory';
 import { useChannels } from '../api/channels';
+import { useCurrentUser } from '../auth';
+import { MergeEntries } from '../components/MergeEntries';
 import { SKU_CONDITIONS } from '../constants';
 import { NO_CHANNEL, NO_GAME, PAGE_SIZES, type InventorySearch } from '../router';
 
@@ -430,8 +432,11 @@ export function InventoryListPage() {
     search.page,
     inStockOnly,
   ]);
+  const { data: user } = useCurrentUser();
+  const [merged, setMerged] = useState('');
   useEffect(() => {
     setSelected(new Set());
+    setMerged('');
   }, [filterKey]);
 
   // -- On-hand editing -------------------------------------------------------
@@ -490,6 +495,9 @@ export function InventoryListPage() {
   useEffect(() => {
     setStaged({});
   }, [searchKey, inStockOnly]);
+
+  // Exactly two ticked rows can be merged into one.
+  const pair = items.filter((item) => selected.has(item.inventoryItemId));
 
   const table = useReactTable({
     data: items,
@@ -747,6 +755,18 @@ export function InventoryListPage() {
           channels={(channels.data ?? []).filter((c) => c.enabled)}
         />
       )}
+
+      {user?.role === 'admin' && selected.size === 2 && pair.length === 2 && (
+        <MergeEntries
+          key={pair.map((item) => item.inventoryItemId).join()}
+          rows={[pair[0]!, pair[1]!]}
+          onMerged={(message) => {
+            setSelected(new Set());
+            setMerged(message);
+          }}
+        />
+      )}
+      {merged && <p className="outcome-ok">{merged}</p>}
 
       {stagedChanges.length > 0 && (
         <div className="staged-bar">

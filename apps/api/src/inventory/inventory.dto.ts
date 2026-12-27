@@ -452,3 +452,10 @@ export class BulkAllocateDto {
   @MaxLength(64, { each: true })
   inventoryItemIds!: string[];
 }
+
+export class MergeEntriesDto {
+  @ApiProperty({ description: 'The entry to remove. It must hold nothing and be on no channel.' })
+  @IsString()
+  @MaxLength(64)
+  duplicateId!: string;
+}

@@ -15,6 +15,7 @@ import { CurrentUser, RequireRole } from '../auth/decorators';
 import type { AuthenticatedPrincipal } from '../auth/auth-provider.interface';
 import { InventoryService } from './inventory.service';
 import { IntakeService } from './intake.service';
+import { MergeEntriesService } from './merge-entries.service';
 import {
   AdjustQuantityDto,
   SetForSaleDto,
@@ -23,6 +24,7 @@ import {
   CreateInventoryItemDto,
   IntakeDto,
   ListInventoryQueryDto,
+  MergeEntriesDto,
   PreviewLedgerDto,
   SetReserveDto,
 } from './inventory.dto';
@@ -40,6 +42,7 @@ export class InventoryController {
   constructor(
     private readonly inventory: InventoryService,
     private readonly intakeService: IntakeService,
+    private readonly merges: MergeEntriesService,
   ) {}
 
   @Get()
@@ -126,6 +129,14 @@ export class InventoryController {
    * POST rather than GET because the proposal is a structured body, not a
    * filter. It is nullipotent despite the verb.
    */
+  @Post(':id/merge')
+  @RequireRole('admin')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Fold an empty, unlisted duplicate entry into this one.' })
+  merge(@Param('id') id: string, @Body() body: MergeEntriesDto) {
+    return this.merges.merge(id, body.duplicateId);
+  }
+
   @Post(':id/preview')
   @RequireRole('viewer')
   @HttpCode(HttpStatus.OK)

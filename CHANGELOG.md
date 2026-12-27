@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.15] — 2026-12-27
+
+Two inventory entries that are the same card can be merged. No migration.
+
 ### Added
 
 - **Merge two inventory entries that are the same card.** Tick both on the Inventory page and

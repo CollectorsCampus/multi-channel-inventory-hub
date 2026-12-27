@@ -1625,8 +1625,9 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#228** is on `main` and released as **v0.16.14**, which has no
-migration: a fresh TCGPlayer export can now lower TCGPlayer's quantities ("Upload semantics").
+None. Everything through **#230** is on `main` and released as **v0.16.15**, which has no
+migration: two inventory entries that are the same card can be merged (below). 0.16.14 lets a
+fresh TCGPlayer export lower TCGPlayer's quantities ("Upload semantics").
 0.16.13 has pickup orders use the shop's listings for singles again (below). 0.16.12 brings
 TCGPlayer singles into the hub and lists them on Shopify (both below).
 0.16.11: pickup stock comes off at checkout, the preview can leave lines off, and the
@@ -1697,7 +1698,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.15 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.16 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Bringing TCGPlayer's singles in** (`matching/singles-import.service.ts`, admin,

@@ -3,6 +3,7 @@ import { InventoryController } from './inventory.controller';
 import { InventoryService } from './inventory.service';
 import { IntakeService } from './intake.service';
 import { BulkAllocateService } from './bulk-allocate.service';
+import { MergeEntriesService } from './merge-entries.service';
 import { CatalogModule } from '../catalog/catalog.module';
 import { AlertsModule } from '../sync/alerts.module';
 import { PricingModule } from '../pricing/pricing.module';
@@ -17,7 +18,7 @@ import { PricingModule } from '../pricing/pricing.module';
   // alerts, none of which reach back here.
   imports: [CatalogModule, AlertsModule, PricingModule],
   controllers: [InventoryController],
-  providers: [InventoryService, IntakeService, BulkAllocateService],
+  providers: [InventoryService, IntakeService, BulkAllocateService, MergeEntriesService],
   exports: [InventoryService, IntakeService, BulkAllocateService],
 })
 export class InventoryModule {}

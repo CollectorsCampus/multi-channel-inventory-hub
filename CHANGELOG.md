@@ -5,6 +5,12 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Merge two inventory entries that are the same card.** Tick both on the Inventory page and
+  choose which to keep. The other's stock history moves to it and its row goes. It must hold
+  nothing and be on no channel; no quantity moves. Admin only.
+
 ## [0.16.14] — 2026-12-26
 
 The hub can make a file that lowers TCGPlayer quantities. No migration.

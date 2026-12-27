@@ -1719,6 +1719,14 @@ card's ids before creating anything; creation's own idempotency is exact-code on
 run against the live store (2026-12-26) with the trial's 1,688 cards: 363 to link (all
 drafts), 24 variants, 1,301 new, 0 skipped. Publishing is opt-in per run.
 
+**Merging two inventory entries** (`inventory/merge-entries.service.ts`, `POST
+/inventory/:id/merge`, admin): the operator ticks two rows. The catalogue merges cannot take
+these: the game merge skips a collector number two products share (tcgcsv gives a Palworld
+first and second edition the same one), and a duplicate with history blocks both merge and
+clear. The removed entry must be empty and unlisted; its movements move across with a note, and
+its catalogue refs follow when nothing else is left on that item. Printing may differ (the
+operator's assertion); condition and language may not.
+
 ### Jurassic Park and Neuroscape catalogues, 2026-12-16 — operator-run imports, nothing to deploy
 
 No code changed and nothing here ships: these are **import files the operator loads from

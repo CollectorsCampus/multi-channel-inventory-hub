@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.16] — 2026-12-27
+
+Ingest a whole game in the background, and tell export comparison rows apart. No migration.
+
 ### Added
 
 - **Ingest a whole game in the background.** Choosing more than ten sets on the Catalog page now

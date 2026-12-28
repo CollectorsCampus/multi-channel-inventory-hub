@@ -173,6 +173,7 @@ export type InventoryRow = LedgerSnapshot & {
   game: string | null;
   setName: string | null;
   imageUrl: string | null;
+  collectorNumber: string | null;
   condition: string;
   printing: string;
   language: string;
@@ -352,6 +353,7 @@ export class InventoryService {
       game: catalogItem.game,
       setName: catalogItem.setName,
       imageUrl: catalogItem.imageUrl,
+      collectorNumber: catalogItem.collectorNumber,
       condition: item.sku.condition,
       printing: item.sku.printing,
       language: item.sku.language,
@@ -509,6 +511,7 @@ export class InventoryService {
       // here. Whether a browser fetches a hundred thumbnails is the browser's
       // decision, not this endpoint's.
       imageUrl: row.sku.catalogItem.imageUrl,
+      collectorNumber: row.sku.catalogItem.collectorNumber,
       condition: row.sku.condition,
       printing: row.sku.printing,
       language: row.sku.language,

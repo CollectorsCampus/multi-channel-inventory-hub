@@ -17,6 +17,7 @@ interface LocalItemRow {
   game: string | null;
   setName: string | null;
   imageUrl: string | null;
+  collectorNumber: string | null;
   externalRefs: Array<{ source: string; externalId: string }>;
 }
 
@@ -39,6 +40,7 @@ function toLocalCandidates(items: LocalItemRow[]): AttributedCandidate[] {
       ...(item.game !== null ? { game: item.game } : {}),
       ...(item.setName !== null ? { setName: item.setName } : {}),
       ...(item.imageUrl !== null ? { imageUrl: item.imageUrl } : {}),
+      ...(item.collectorNumber !== null ? { collectorNumber: item.collectorNumber } : {}),
     });
   }
   return candidates;
@@ -98,6 +100,7 @@ export class CatalogService {
           game: true,
           setName: true,
           imageUrl: true,
+          collectorNumber: true,
           externalRefs: { select: { source: true, externalId: true } },
         },
         // Stable and useful: a set reads in name order rather than insertion order.
@@ -192,6 +195,7 @@ export class CatalogService {
         game: true,
         setName: true,
         imageUrl: true,
+        collectorNumber: true,
         externalRefs: { select: { source: true, externalId: true } },
       },
       take: 10,

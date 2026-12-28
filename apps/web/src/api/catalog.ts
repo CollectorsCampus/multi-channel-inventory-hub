@@ -20,6 +20,7 @@ export interface CatalogCandidate {
   game?: string;
   setName?: string;
   imageUrl?: string;
+  collectorNumber?: string;
   /** Keyed by platform. A key is absent when the source has no id for it. */
   externalIds: Record<string, string>;
   marketPrice?: number;
@@ -284,17 +285,6 @@ export interface IngestReport {
   durationMs: number;
 }
 
-/**
- * The server's default ceiling on sets per run, mirrored here.
- *
- * It exists so "ingest everything" cannot cost thousands of requests before
- * anyone notices, and the server **refuses** rather than truncating — a
- * half-ingested game that looks complete is worse than a rejected run. So a
- * deliberately large selection has to raise it, and the screen says what that
- * costs before it does.
- */
-export const DEFAULT_MAX_SETS = 50;
-
 export function useRunIngest() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -303,6 +293,69 @@ export function useRunIngest() {
     // The local catalog just changed; every local view is stale.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['catalog', 'local'] }),
   });
+}
+
+export interface IngestRunStatus {
+  sourceKey: string;
+  game?: string;
+  state: 'running' | 'paused' | 'stopped' | 'finished';
+  haltReason?: string;
+  total: number;
+  done: number;
+  products: number;
+  created: number;
+  refreshed: number;
+  unchanged: number;
+  problems: Array<{ setId: string; set: string; message: string }>;
+  currentSet?: string;
+  secondsLeft?: number;
+  startedAt: string;
+  finishedAt?: string;
+}
+
+const INGEST_RUN_KEY = ['catalog', 'ingest', 'run'];
+
+/** The background ingest, polled while it is going. */
+export function useIngestRun() {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: INGEST_RUN_KEY,
+    queryFn: async () => {
+      const { run } = await apiFetch<{ run: IngestRunStatus | null }>('/catalog/ingest/run');
+      const before = queryClient.getQueryData<IngestRunStatus | null>(INGEST_RUN_KEY);
+      // Sets have landed since the last look, so the local views are stale.
+      if (before && run && run.done !== before.done) {
+        void queryClient.invalidateQueries({ queryKey: ['catalog', 'local'] });
+      }
+      return run;
+    },
+    refetchInterval: (query) => (query.state.data?.state === 'running' ? 3000 : false),
+  });
+}
+
+function useIngestRunAction<T>(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: T) =>
+      apiFetch<{ run: IngestRunStatus }>(`/catalog/ingest/${path}`, {
+        method: 'POST',
+        body: JSON.stringify(body ?? {}),
+      }),
+    onSuccess: ({ run }) => queryClient.setQueryData(INGEST_RUN_KEY, run),
+  });
+}
+
+export function useStartIngestRun() {
+  return useIngestRunAction<{ sourceKey: string; game?: string; setIds: string[] }>('run');
+}
+export function usePauseIngestRun() {
+  return useIngestRunAction<void>('run/pause');
+}
+export function useResumeIngestRun() {
+  return useIngestRunAction<void>('run/resume');
+}
+export function useStopIngestRun() {
+  return useIngestRunAction<void>('run/stop');
 }
 
 export interface CatalogImportItem {

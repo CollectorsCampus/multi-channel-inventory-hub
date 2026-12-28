@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useReductionFile, type ComparisonReport, type ReductionRow } from '../api/matching';
 import { timeAgo } from '../timeAgo';
+import { skuLabel } from '../skuLabel';
 
 /** The server refuses an older export; said here before the click. */
 const MAX_AGE_MS = 60 * 60_000;
@@ -117,7 +118,7 @@ export function LowerQuantities({
                     <span className="cell-title">{row.name}</span>
                   </Link>
                   <span className="cell-sub">
-                    {[row.setName, row.condition].filter(Boolean).join(' · ')}
+                    {[row.setName, skuLabel(row)].filter(Boolean).join(' · ')}
                   </span>
                 </td>
                 <td className="num">{row.platformQuantity}</td>

@@ -65,6 +65,8 @@ export interface IngestReport {
   durationMs: number;
 }
 
+export type SetCounts = Pick<IngestReport, 'products' | 'created' | 'refreshed' | 'unchanged'>;
+
 export interface IngestRequest {
   sourceKey: string;
   /** Narrow to one game. Omitted means everything the source lists. */
@@ -123,6 +125,19 @@ export class CatalogIngestService {
     );
   }
 
+  /** Read one set and store it. What a background run does, one call at a time. */
+  async ingestSet(sourceKey: string, setId: string): Promise<SetCounts> {
+    const source = this.registry.get(sourceKey);
+    if (!supportsBulkIngest(source)) {
+      throw new BadRequestException(
+        `Catalog source "${source.key}" cannot be ingested: it does not enumerate its sets.`,
+      );
+    }
+
+    const ctx = await this.makeCtx(source);
+    return this.storeSet(source, ctx, intervalFor(source.rateLimit), setId);
+  }
+
   async ingest(request: IngestRequest): Promise<IngestReport> {
     const startedAt = Date.now();
     const source = this.registry.get(request.sourceKey);
@@ -171,22 +186,11 @@ export class CatalogIngestService {
       // minutes of downloads, and discarding all of it because one file 404s
       // would make the feature unusable exactly when a source is flaky.
       try {
-        const candidates = await this.limiter.run(source.key, interval, () =>
-          source.fetchSet!(ctx, set.setId),
-        );
-
-        for (const candidate of candidates) {
-          const outcome = await this.intake.ensureCatalogItem(
-            { ...candidate, sourceKey: source.key },
-            { refresh: true },
-          );
-
-          report.products++;
-          if (outcome.createdCatalogItem) report.created++;
-          else if (outcome.refreshed) report.refreshed++;
-          else report.unchanged++;
-        }
-
+        const counts = await this.storeSet(source, ctx, interval, set.setId);
+        report.products += counts.products;
+        report.created += counts.created;
+        report.refreshed += counts.refreshed;
+        report.unchanged += counts.unchanged;
         report.sets++;
       } catch (error) {
         report.problems.push({
@@ -205,6 +209,31 @@ export class CatalogIngestService {
     );
 
     return report;
+  }
+
+  private async storeSet(
+    source: CatalogSource,
+    ctx: CatalogCtx,
+    interval: number,
+    setId: string,
+  ): Promise<SetCounts> {
+    const candidates = await this.limiter.run(source.key, interval, () =>
+      source.fetchSet!(ctx, setId),
+    );
+
+    const counts: SetCounts = { products: 0, created: 0, refreshed: 0, unchanged: 0 };
+    for (const candidate of candidates) {
+      const outcome = await this.intake.ensureCatalogItem(
+        { ...candidate, sourceKey: source.key },
+        { refresh: true },
+      );
+
+      counts.products++;
+      if (outcome.createdCatalogItem) counts.created++;
+      else if (outcome.refreshed) counts.refreshed++;
+      else counts.unchanged++;
+    }
+    return counts;
   }
 
   private async makeCtx(source: CatalogSource, signal?: AbortSignal): Promise<CatalogCtx> {

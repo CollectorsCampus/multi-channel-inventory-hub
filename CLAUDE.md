@@ -1625,8 +1625,10 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#230** is on `main` and released as **v0.16.15**, which has no
-migration: two inventory entries that are the same card can be merged (below). 0.16.14 lets a
+None. Everything through **#233** is on `main` and released as **v0.16.16**, which has no
+migration: a whole game can be ingested in the background, the export comparison names each
+row's condition, printing and number, and Inventory's channel chips carry a symbol. 0.16.15
+merges two inventory entries that are the same card (below). 0.16.14 lets a
 fresh TCGPlayer export lower TCGPlayer's quantities ("Upload semantics").
 0.16.13 has pickup orders use the shop's listings for singles again (below). 0.16.12 brings
 TCGPlayer singles into the hub and lists them on Shopify (both below).
@@ -1698,8 +1700,16 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.16 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.17 next).
 Earlier notes below describe earlier states and are kept for what they explain.
+
+**Background ingest** (`catalog/catalog-ingest-run.service.ts`, 0.16.16): more than ten sets
+are read one at a time, a BullMQ step queueing the next five seconds later. Two settings rows,
+each with one writer — the plan (the operator's buttons) and the progress (the step) — so a pause
+pressed mid-set is not overwritten. Five failures in a row pause the run. The tcgcsv source keeps
+at most 32 files, since a whole game fits inside its hour-long cache. tcgcsv asks for no more
+than 10,000 requests a day. Proven on the 21 Lorcana sets, restart included; never run on a game
+with hundreds of sets.
 
 **Bringing TCGPlayer's singles in** (`matching/singles-import.service.ts`, admin,
 `/channels/:id/singles`, 0.16.12): one set per request so a store stays

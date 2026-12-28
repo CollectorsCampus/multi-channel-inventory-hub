@@ -1127,6 +1127,36 @@ button.sort {
   border: 1px solid currentColor;
 }
 
+.ingest-run {
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.ingest-run p {
+  margin: 0.3rem 0;
+}
+
+.ingest-run progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.channel-mark {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.3rem;
+  vertical-align: -0.24rem;
+}
+
+.channel-mark text {
+  fill: #fff;
+  font-size: 8.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
 .chip-fixed {
   color: var(--fixed);
 }
@@ -1448,6 +1478,46 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.find-match .candidates li {
+  justify-content: flex-start;
+}
+
+.find-match .candidate-body,
+.find-match .find-pick {
+  flex: 1;
+}
+
+.find-match .find-pick {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* Big enough to tell a borderless or retro frame from the plain card. */
+.find-art {
+  display: block;
+  width: 3.5rem;
+  min-height: 4.9rem;
+  object-fit: contain;
+}
+
+.find-listing {
+  margin: 0 0 0.5rem;
+}
+
+.find-link {
+  margin-left: 0.75rem;
+}
+
+.cell-sub .chip {
+  margin-right: 0.3rem;
+}
+
+/* Condition, printing and language: what tells two listings of one card apart. */
+.cell-sub.sku-line {
+  color: inherit;
+  font-weight: 600;
 }
 
 /* A cell whose button or chip should never wrap onto two lines. */

@@ -17,6 +17,8 @@ export interface ReductionRow {
   name: string;
   setName: string | null;
   condition: string;
+  printing: string;
+  language: string;
   /** What the platform lists now. */
   platformQuantity: number;
   /** What it should list: for sale here, less copies held for pickup orders. */
@@ -72,6 +74,8 @@ export function planReductions(
       name: item.name,
       setName: item.setName,
       condition: item.condition,
+      printing: item.printing,
+      language: item.language,
       platformQuantity: listing.quantity,
       target,
       by,

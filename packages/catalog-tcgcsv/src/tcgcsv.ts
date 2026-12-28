@@ -110,6 +110,13 @@ const DEFAULT_MAX_CATEGORIES_PER_SEARCH = 2;
  */
 const DEFAULT_CACHE_TTL_MS = 60 * 60 * 1000;
 
+/**
+ * How many downloaded files are kept. A whole game is hundreds of set files, and
+ * a run through them finishes inside the cache's lifetime, so age alone would
+ * keep every one of them in memory at once.
+ */
+const MAX_CACHED_FILES = 32;
+
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export interface TcgcsvSourceOptions {
@@ -172,7 +179,12 @@ export function createTcgcsvSource(options: TcgcsvSourceOptions = {}): CatalogSo
     }
 
     const body = await response.text();
+    // Deleting first moves a re-fetched file to the back of the queue.
+    textCache.delete(url);
     textCache.set(url, { value: body, storedAt: now() });
+    while (textCache.size > MAX_CACHED_FILES) {
+      textCache.delete(textCache.keys().next().value!);
+    }
     return body;
   }
 

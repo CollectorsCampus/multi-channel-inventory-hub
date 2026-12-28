@@ -185,6 +185,7 @@ export interface CompareRow {
   title: string;
   setName?: string;
   productLine?: string;
+  collectorNumber?: string;
   condition?: string;
   printing?: string;
   language?: string;
@@ -215,6 +216,8 @@ export interface HubOnlyItem {
   setName: string | null;
   game: string | null;
   condition: string;
+  printing: string;
+  language: string;
   onHand: number;
   forSale: number;
   linkedListingId: string | null;
@@ -242,6 +245,8 @@ export interface ReductionRow {
   name: string;
   setName: string | null;
   condition: string;
+  printing: string;
+  language: string;
   platformQuantity: number;
   target: number;
   by: number;
@@ -373,6 +378,9 @@ export interface CrossLinkRow {
   inventoryItemId: string;
   name: string;
   setName: string | null;
+  condition: string;
+  printing: string;
+  language: string;
   onHand: number;
   /** What linking would list: on hand less the reserve and fixed shares. */
   forSale: number;

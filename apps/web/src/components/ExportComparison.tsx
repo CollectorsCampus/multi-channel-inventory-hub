@@ -8,6 +8,9 @@ import { CrossChannelLinks } from './CrossChannelLinks';
 import { LowerQuantities } from './LowerQuantities';
 import { timeAgo } from '../timeAgo';
 import { searchStart } from '../searchStart';
+import { sameNumber, skuLabel } from '../skuLabel';
+import { enlargedImageUrl } from '../cardImage';
+import { externalLinks } from '../externalLinks';
 import {
   useCompareExport,
   useCompareLatest,
@@ -264,6 +267,7 @@ function ComparisonResult({
                       <span className="cell-title">{item.name}</span>
                     </Link>
                     {item.setName && <span className="cell-sub">{item.setName}</span>}
+                    <SkuLine sku={item} />
                   </td>
                   <td>{item.game ?? '—'}</td>
                   <td className="num">{item.forSale}</td>
@@ -435,7 +439,7 @@ function FindMatch({
   onLinked: (label: string) => void;
 }) {
   const [text, setText] = useState(() => searchStart(row.title));
-  const held = useInventoryList({ search: text.trim(), pageSize: 8 });
+  const held = useInventoryList({ search: text.trim(), pageSize: 25 });
   const catalog = useLocalSearch(text);
   const linkItem = useLinkItem(channelId);
   const confirm = useConfirmMatches(channelId);
@@ -447,8 +451,28 @@ function FindMatch({
   const [error, setError] = useState<string | null>(null);
 
   const searching = text.trim().length >= 2;
-  const items = searching ? (held.data?.items ?? []) : [];
-  const products = searching ? (catalog.data?.candidates ?? []) : [];
+  // What a result shares with the listing, which is also what puts it first.
+  const shared = (card: { setName?: string | null; collectorNumber?: string | null }) => {
+    const set =
+      !!row.setName && !!card.setName && card.setName.toLowerCase() === row.setName.toLowerCase();
+    return { set, number: set && sameNumber(card.collectorNumber, row.collectorNumber) };
+  };
+  const sameSku = (item: { condition: string; printing: string; language: string }) =>
+    item.condition === row.condition &&
+    item.printing === (row.printing ?? 'NORMAL') &&
+    item.language === (row.language ?? 'EN');
+  const rank = (card: Parameters<typeof shared>[0]) => {
+    const { set, number } = shared(card);
+    return Number(set) * 2 + Number(number) * 4;
+  };
+  const items = searching
+    ? [...(held.data?.items ?? [])].sort(
+        (a, b) => rank(b) + Number(sameSku(b)) - (rank(a) + Number(sameSku(a))),
+      )
+    : [];
+  const products = searching
+    ? [...(catalog.data?.candidates ?? [])].sort((a, b) => rank(b) - rank(a))
+    : [];
   const price = row.platformPrice !== undefined ? { price: row.platformPrice } : {};
   const busy = linkItem.isPending || confirm.isPending;
 
@@ -496,6 +520,14 @@ function FindMatch({
 
   return (
     <div className="find-match">
+      <p className="find-listing">
+        Looking for:{' '}
+        <strong>
+          {[row.title, row.setName, row.collectorNumber && `#${row.collectorNumber}`, skuLabel(row)]
+            .filter(Boolean)
+            .join(' · ')}
+        </strong>
+      </p>
       <div className="inline-form">
         <input
           type="search"
@@ -526,18 +558,23 @@ function FindMatch({
             );
             return (
               <li key={item.inventoryItemId}>
+                <FindArt url={item.imageUrl} />
                 <span className="candidate-body">
-                  <span className="cell-title">{item.name}</span>
+                  <Link to="/items/$id" params={{ id: item.inventoryItemId }} target="_blank">
+                    <span className="cell-title">{item.name}</span>
+                  </Link>
                   <span className="cell-sub">
                     {[
                       item.setName,
+                      item.collectorNumber && `#${item.collectorNumber}`,
                       item.game,
-                      `${item.condition} ${item.printing} ${item.language}`,
+                      `${item.quantityOnHand} on hand`,
                     ]
                       .filter(Boolean)
-                      .join(' · ')}{' '}
-                    · {item.quantityOnHand} on hand
+                      .join(' · ')}
                   </span>
+                  <SkuLine sku={item} />
+                  <SharedChips {...shared(item)} sku={sameSku(item)} />
                 </span>
                 {elsewhere ? (
                   <span className="muted">
@@ -570,7 +607,8 @@ function FindMatch({
           <ul className="candidates">
             {products.slice(0, 8).map((candidate) => (
               <li key={`${candidate.sourceKey}:${candidate.sourceId}`}>
-                <label className="inline-check">
+                <FindArt url={candidate.imageUrl} />
+                <label className="inline-check find-pick">
                   <input
                     type="radio"
                     name={`find-${row.externalListingId}`}
@@ -583,10 +621,32 @@ function FindMatch({
                   <span className="candidate-body">
                     <span className="cell-title">{candidate.name}</span>
                     <span className="cell-sub">
-                      {[candidate.setName, candidate.game].filter(Boolean).join(' · ')}
+                      {[
+                        candidate.setName,
+                        candidate.collectorNumber && `#${candidate.collectorNumber}`,
+                        candidate.game,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
+                    <SharedChips {...shared(candidate)} />
                   </span>
                 </label>
+                <span className="nowrap">
+                  {externalLinks(candidate.externalIds)
+                    .filter((link) => link.label !== 'TCGplayer seller')
+                    .map((link) => (
+                      <a
+                        key={link.url}
+                        className="find-link"
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {link.label}
+                      </a>
+                    ))}
+                </span>
               </li>
             ))}
           </ul>
@@ -646,14 +706,43 @@ function FindMatch({
   );
 }
 
+/** The card's picture, which opens full size in a new tab. */
+function FindArt({ url }: { url?: string | null }) {
+  if (!url) return <span className="find-art" />;
+  return (
+    <a href={enlargedImageUrl(url) ?? url} target="_blank" rel="noreferrer">
+      <img className="find-art" src={url} alt="Open picture" loading="lazy" />
+    </a>
+  );
+}
+
+function SharedChips({ set, number, sku }: { set: boolean; number: boolean; sku?: boolean }) {
+  if (!set && !sku) return null;
+  return (
+    <span className="cell-sub">
+      {set && <span className="chip">same set</span>}
+      {number && <span className="chip">same number</span>}
+      {sku && <span className="chip">same condition &amp; printing</span>}
+    </span>
+  );
+}
+
+function SkuLine({ sku }: { sku: Parameters<typeof skuLabel>[0] }) {
+  const label = skuLabel(sku);
+  return label ? <span className="cell-sub sku-line">{label}</span> : null;
+}
+
 function ListingCell({ row }: { row: CompareRow }) {
   return (
     <>
       <span className="cell-title">{row.title}</span>
       <span className="cell-sub">
-        {[row.setName, row.productLine].filter(Boolean).join(' · ')} ·{' '}
-        <code>{row.externalListingId}</code>
+        {[row.setName, row.productLine, row.collectorNumber && `#${row.collectorNumber}`]
+          .filter(Boolean)
+          .join(' · ')}{' '}
+        · <code>{row.externalListingId}</code>
       </span>
+      <SkuLine sku={row} />
     </>
   );
 }
@@ -860,8 +949,12 @@ function CountPicker({
                     <span className="cell-title">{item.name}</span>
                   </Link>
                   <span className="cell-sub">
-                    TCGPlayer: {row.title} · <code>{row.externalListingId}</code>
+                    TCGPlayer: {row.title}
+                    {row.setName ? ` · ${row.setName}` : ''}
+                    {row.collectorNumber ? ` · #${row.collectorNumber}` : ''} ·{' '}
+                    <code>{row.externalListingId}</code>
                   </span>
+                  <SkuLine sku={row} />
                   {row.likelySold && !agreed && (
                     <span className="cell-sub">
                       <span className="chip severity-warning">Probably sold</span>

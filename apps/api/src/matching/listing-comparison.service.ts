@@ -136,6 +136,9 @@ export interface CrossLinkRow {
   inventoryItemId: string;
   name: string;
   setName: string | null;
+  condition: string;
+  printing: string;
+  language: string;
   onHand: number;
   /** What linking would list: on hand less the reserve and fixed shares. */
   forSale: number;
@@ -198,6 +201,9 @@ export class ListingComparisonService {
               : {}),
             ...(record.description.productLine !== undefined
               ? { productLine: record.description.productLine }
+              : {}),
+            ...(record.description.collectorNumber !== undefined
+              ? { collectorNumber: record.description.collectorNumber }
               : {}),
             ...(record.description.condition !== undefined
               ? { condition: record.description.condition }
@@ -325,7 +331,12 @@ export class ListingComparisonService {
             quantityOnHand: true,
             reserveQuantity: true,
             sku: {
-              select: { condition: true, catalogItem: { select: { name: true, setName: true } } },
+              select: {
+                condition: true,
+                printing: true,
+                language: true,
+                catalogItem: { select: { name: true, setName: true } },
+              },
             },
             allocations: {
               select: {
@@ -346,6 +357,8 @@ export class ListingComparisonService {
         name: row.inventoryItem.sku.catalogItem.name,
         setName: row.inventoryItem.sku.catalogItem.setName,
         condition: row.inventoryItem.sku.condition,
+        printing: row.inventoryItem.sku.printing,
+        language: row.inventoryItem.sku.language,
         onHand,
         forSale,
         settable,
@@ -446,6 +459,8 @@ export class ListingComparisonService {
         sku: {
           select: {
             condition: true,
+            printing: true,
+            language: true,
             catalogItem: { select: { name: true, setName: true, game: true } },
           },
         },
@@ -458,6 +473,8 @@ export class ListingComparisonService {
       setName: row.sku.catalogItem.setName,
       game: row.sku.catalogItem.game,
       condition: row.sku.condition,
+      printing: row.sku.printing,
+      language: row.sku.language,
       ...saleQuantity(row, channelInstanceId),
     }));
   }
@@ -607,6 +624,9 @@ export class ListingComparisonService {
         inventoryItemId: item.id,
         name: item.sku.catalogItem.name,
         setName: item.sku.catalogItem.setName,
+        condition: item.sku.condition,
+        printing: item.sku.printing,
+        language: item.sku.language,
         onHand: item.quantityOnHand,
         forSale: saleQuantity(item, channelInstanceId).forSale,
         fromListingId: row.externalListingId!,

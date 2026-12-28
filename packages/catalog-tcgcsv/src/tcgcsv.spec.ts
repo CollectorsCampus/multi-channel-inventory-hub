@@ -561,6 +561,20 @@ describe('search', () => {
     expect(calls.length).toBeGreaterThan(first);
   });
 
+  it('keeps only so many files, so reading a whole game does not hold all of it', async () => {
+    const calls: string[] = [];
+    const bulk = source(stubFetch(calls));
+    const setFile = (id: number) => `https://x/tcgplayer/1/${id}/ProductsAndPrices.csv`;
+
+    for (let id = 1; id <= 40; id++) await bulk.fetchSet!(ctx(), `1:${id}`);
+    await bulk.fetchSet!(ctx(), '1:40');
+    await bulk.fetchSet!(ctx(), '1:1');
+
+    // The last one read is still held; the first has gone and is downloaded again.
+    expect(calls.filter((url) => url === setFile(40))).toHaveLength(1);
+    expect(calls.filter((url) => url === setFile(1))).toHaveLength(2);
+  });
+
   it('reports a failed download rather than treating it as no results', async () => {
     const failing = createTcgcsvSource({
       fetch: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch,

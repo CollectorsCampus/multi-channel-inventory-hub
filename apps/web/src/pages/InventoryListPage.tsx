@@ -15,6 +15,7 @@ import {
 } from '../api/inventory';
 import { useChannels } from '../api/channels';
 import { useCurrentUser } from '../auth';
+import { ChannelMark } from '../components/ChannelMark';
 import { MergeEntries } from '../components/MergeEntries';
 import { SKU_CONDITIONS } from '../constants';
 import { NO_CHANNEL, NO_GAME, PAGE_SIZES, type InventorySearch } from '../router';
@@ -103,6 +104,8 @@ interface InventoryTableMeta {
   /** Rows ticked for a bulk action. Separate from staged quantity edits. */
   selected: ReadonlySet<string>;
   toggleSelected: (id: string) => void;
+  /** Which platform each channel is, for the mark on its chip. */
+  channelById: ReadonlyMap<string, { connectorKey: string; displayName: string }>;
 }
 
 function buildColumns(showImages: boolean): ColumnDef<InventoryRow>[] {
@@ -199,17 +202,29 @@ function buildColumns(showImages: boolean): ColumnDef<InventoryRow>[] {
       // channels has two prices, and a header reading just "Channels" would
       // leave a reader assuming the order came from some single price.
       header: 'Channels (by lowest price)',
-      cell: ({ row }) => {
-        const allocations = row.original.allocations;
-        if (allocations.length === 0) return <span className="muted">Not listed</span>;
+      cell: ({ row, table }) => {
+        const { channelById } = table.options.meta as InventoryTableMeta;
+        if (row.original.allocations.length === 0) {
+          return <span className="muted">Not listed</span>;
+        }
+        // The same platform first on every row, so a column of chips can be
+        // scanned without reading each mark.
+        const platform = (id: string) => channelById.get(id)?.connectorKey ?? '';
+        const allocations = [...row.original.allocations].sort((a, b) =>
+          platform(a.channelInstanceId).localeCompare(platform(b.channelInstanceId)),
+        );
         return (
           <div className="chips">
-            {allocations.map((a) => (
-              <span key={a.id} className={`chip chip-${a.mode}`}>
-                {a.mode === 'fixed' ? 'fixed' : 'pooled'} {a.desiredListedQuantity}
-                {a.price !== null && <em> · {formatPrice(a.price, a.currency)}</em>}
-              </span>
-            ))}
+            {allocations.map((a) => {
+              const channel = channelById.get(a.channelInstanceId);
+              return (
+                <span key={a.id} className={`chip chip-${a.mode}`}>
+                  {channel && <ChannelMark {...channel} />}
+                  {a.mode === 'fixed' ? 'fixed' : 'pooled'} {a.desiredListedQuantity}
+                  {a.price !== null && <em> · {formatPrice(a.price, a.currency)}</em>}
+                </span>
+              );
+            })}
           </div>
         );
       },
@@ -499,6 +514,11 @@ export function InventoryListPage() {
   // Exactly two ticked rows can be merged into one.
   const pair = items.filter((item) => selected.has(item.inventoryItemId));
 
+  const channelById = useMemo(
+    () => new Map((channels.data ?? []).map((c) => [c.id, c])),
+    [channels.data],
+  );
+
   const table = useReactTable({
     data: items,
     columns,
@@ -513,6 +533,7 @@ export function InventoryListPage() {
       requestApply,
       selected,
       toggleSelected,
+      channelById,
     } satisfies InventoryTableMeta,
   });
 

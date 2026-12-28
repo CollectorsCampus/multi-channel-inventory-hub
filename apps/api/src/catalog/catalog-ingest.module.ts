@@ -3,6 +3,8 @@ import { CatalogModule } from './catalog.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { CatalogIngestService } from './catalog-ingest.service';
 import { CatalogIngestController } from './catalog-ingest.controller';
+import { CatalogIngestRunService } from './catalog-ingest-run.service';
+import { CatalogIngestWorker } from './catalog-ingest.worker';
 import { CatalogImportService } from './catalog-import.service';
 import { CatalogImportController } from './catalog-import.controller';
 
@@ -20,7 +22,12 @@ import { CatalogImportController } from './catalog-import.controller';
 @Module({
   imports: [CatalogModule, InventoryModule],
   controllers: [CatalogIngestController, CatalogImportController],
-  providers: [CatalogIngestService, CatalogImportService],
+  providers: [
+    CatalogIngestService,
+    CatalogImportService,
+    CatalogIngestRunService,
+    CatalogIngestWorker,
+  ],
   exports: [CatalogIngestService, CatalogImportService],
 })
 export class CatalogIngestModule {}

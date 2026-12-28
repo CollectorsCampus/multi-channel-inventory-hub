@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  DEFAULT_MAX_SETS,
   IMPORT_MAX_ITEMS,
   useCatalogCredentialStatus,
   useCatalogDuplicates,
   useCatalogSources,
   useGameMergePreview,
+  useIngestRun,
   useIngestableSets,
   useLocalSearch,
   useLocalSets,
@@ -15,6 +15,7 @@ import {
   useRunImport,
   useRunIngest,
   useSetCatalogCredentials,
+  useStartIngestRun,
   type CatalogImportItem,
   type DuplicateGroup,
   type LocalSetSummary,
@@ -22,6 +23,7 @@ import {
 import { useCurrentUser } from '../auth';
 import { filterSets } from '../setFilter';
 import { SecretFields } from '../components/SchemaForm';
+import { IngestRunPanel } from '../components/IngestRunPanel';
 
 /**
  * The local catalog: what has been ingested, browsable without a set name and
@@ -373,6 +375,9 @@ function DuplicatesPanel() {
   );
 }
 
+/** Past this many sets a run goes to the background rather than holding the page. */
+const BACKGROUND_ABOVE = 10;
+
 function IngestPanel() {
   const sources = useCatalogSources();
   const [sourceKey, setSourceKey] = useState('');
@@ -390,6 +395,10 @@ function IngestPanel() {
 
   const available = useIngestableSets(sourceKey, game, listRequested && sourceKey !== '');
   const run = useRunIngest();
+  const background = useStartIngestRun();
+  const backgroundRun = useIngestRun().data;
+  const backgroundBusy = backgroundRun?.state === 'running' || backgroundRun?.state === 'paused';
+  const inBackground = selected.size > BACKGROUND_ABOVE;
 
   // A different source or game lists different sets; stale selections would
   // silently ingest the wrong thing.
@@ -454,6 +463,8 @@ function IngestPanel() {
         Reads whole sets from a source into the local catalog. Identity only — no prices are stored,
         and no stock moves. Re-running a set refreshes names and images and is safe.
       </p>
+
+      <IngestRunPanel />
 
       <div className="filters">
         <select
@@ -574,19 +585,11 @@ function IngestPanel() {
               still be ingested — clear the filter to see them.
             </p>
           )}
-          {/*
-            The server's own guard is a *default* of 50, and it refuses rather
-            than truncating — so a deliberate 217-set run would otherwise be
-            rejected for being what the operator asked for. Raising the ceiling
-            to the selection is honest because the request names every set
-            explicitly: nothing can be silently left out. The cost is real
-            though, so it is stated rather than discovered.
-          */}
-          {selected.size > DEFAULT_MAX_SETS && (
+          {inBackground && (
             <p className="field-hint">
-              That is {selected.size} sets, so this run makes {selected.size} requests to the source
-              and will take a while. Sources are community infrastructure — worth doing once rather
-              than repeatedly.
+              That is {selected.size} sets, so this runs in the background, one set every few
+              seconds. You can close the page and it carries on.
+              {backgroundBusy && ' Another background run is going: stop it first.'}
             </p>
           )}
           <div className="ingest-sets">
@@ -608,18 +611,28 @@ function IngestPanel() {
           </div>
           <button
             type="button"
-            disabled={selected.size === 0 || run.isPending}
-            onClick={() =>
-              run.mutate({
-                sourceKey,
-                ...(game ? { game } : {}),
-                setIds: [...selected],
-                ...(selected.size > DEFAULT_MAX_SETS ? { maxSets: selected.size } : {}),
-              })
+            disabled={
+              selected.size === 0 ||
+              run.isPending ||
+              background.isPending ||
+              (inBackground && backgroundBusy)
             }
+            onClick={() => {
+              const body = { sourceKey, ...(game ? { game } : {}), setIds: [...selected] };
+              if (inBackground) {
+                background.mutate(body, { onSuccess: () => setSelected(new Set()) });
+              } else {
+                run.mutate(body);
+              }
+            }}
           >
-            {run.isPending ? 'Ingesting…' : `Ingest ${selected.size} set(s)`}
+            {run.isPending
+              ? 'Ingesting…'
+              : inBackground
+                ? `Ingest ${selected.size} sets in the background`
+                : `Ingest ${selected.size} set(s)`}
           </button>
+          {background.isError && <p className="error">{(background.error as Error).message}</p>}
         </>
       )}
 

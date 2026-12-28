@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useChannels, type Channel } from '../api/channels';
+import { skuLabel } from '../skuLabel';
 import { formatPrice, useSetForSale } from '../api/inventory';
 import {
   useCrossLink,
@@ -287,6 +288,7 @@ function CrossLinkResult({
                       {row.setName ? `${row.setName} · ` : ''}
                       {report.from.name} <code>{row.fromListingId}</code>
                     </span>
+                    <span className="cell-sub sku-line">{skuLabel(row)}</span>
                   </td>
                   <td>
                     {linkedTo ? (

@@ -37,6 +37,7 @@ export interface ExportedListing {
   title?: string;
   setName?: string;
   productLine?: string;
+  collectorNumber?: string;
   condition?: string;
   printing?: string;
   language?: string;
@@ -73,6 +74,8 @@ export interface LinkedAllocation {
   name: string;
   setName: string | null;
   condition: string;
+  printing: string;
+  language: string;
   onHand: number;
   /**
    * What this channel should be listing. **This is what the file is compared
@@ -95,6 +98,8 @@ export interface LedgerItem {
   setName: string | null;
   game: string | null;
   condition: string;
+  printing: string;
+  language: string;
   onHand: number;
   forSale: number;
   linkedListingId: string | null;
@@ -136,6 +141,7 @@ export interface CompareRow {
   title: string;
   setName?: string;
   productLine?: string;
+  collectorNumber?: string;
   condition?: string;
   printing?: string;
   language?: string;
@@ -226,6 +232,9 @@ export function compareListings(input: {
       title: listing.title ?? listing.externalListingId,
       ...(listing.setName !== undefined ? { setName: listing.setName } : {}),
       ...(listing.productLine !== undefined ? { productLine: listing.productLine } : {}),
+      ...(listing.collectorNumber !== undefined
+        ? { collectorNumber: listing.collectorNumber }
+        : {}),
       ...(listing.condition !== undefined ? { condition: listing.condition } : {}),
       ...(listing.printing !== undefined ? { printing: listing.printing } : {}),
       ...(listing.language !== undefined ? { language: listing.language } : {}),

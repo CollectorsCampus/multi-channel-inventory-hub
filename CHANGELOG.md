@@ -5,6 +5,21 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Ingest a whole game in the background.** Choosing more than ten sets on the Catalog page now
+  reads them one at a time on the server, about five seconds apart, with progress, Pause and
+  Stop. It carries on with the page closed and after a restart, and pauses itself if five sets in
+  a row fail.
+
+### Changed
+
+- **The export comparison says which copy each row is.** Listings and hub items now show
+  condition, printing, language and card number. **Find a match** adds pictures, TCGplayer links
+  and marks for same set, number and condition, and puts those results first.
+- **Channel chips on the Inventory page show which platform they are.** A green bag for Shopify
+  and a blue card for TCGPlayer, with the channel's name on hover.
+
 ## [0.16.15] — 2026-12-27
 
 Two inventory entries that are the same card can be merged. No migration.

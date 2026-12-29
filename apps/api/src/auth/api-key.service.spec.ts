@@ -51,7 +51,11 @@ describeDb('ApiKeyService', () => {
     const listed = await keys.listFor(owner.id);
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ name: 'TCGPlayer extension', prefix: created.prefix });
-    expect(JSON.stringify(listed)).not.toContain(created.plaintext.split('_')[2]);
+    // Everything after the prefix, not `split('_')[2]`: the secret may hold `_`,
+    // and one that starts with it would leave nothing to look for.
+    const secret = created.plaintext.slice(`hub_${created.prefix}_`.length);
+    expect(secret.length).toBeGreaterThan(40);
+    expect(JSON.stringify(listed)).not.toContain(secret);
 
     expect(await keys.resolve(created.plaintext)).toMatchObject({ role: 'editor' });
     expect(await keys.revokeOwn(created.id, owner.id)).toBe(true);

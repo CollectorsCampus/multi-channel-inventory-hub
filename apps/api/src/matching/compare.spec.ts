@@ -251,6 +251,11 @@ describe('compareListings', () => {
     expect(result.rows[0]!.candidates[0]).toMatchObject({ evidence: 'name' });
   });
 
+  it("carries the hub product's card number, so two printings can be told apart", () => {
+    const result = run({ catalog: [entry({ setName: 'Elsewhere', collectorNumber: '17' })] });
+    expect(result.rows[0]!.candidates[0]).toMatchObject({ collectorNumber: '17' });
+  });
+
   it('says up front when the held item already drives another listing', () => {
     const result = run({ catalog: [entry({ held: [held({ linkedListingId: '8000000' })] })] });
     expect(result.rows[0]!.candidates[0]).toMatchObject({ alreadyLinkedTo: '8000000' });

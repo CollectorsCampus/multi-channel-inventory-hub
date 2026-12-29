@@ -104,6 +104,8 @@ interface InventoryTableMeta {
   /** Rows ticked for a bulk action. Separate from staged quantity edits. */
   selected: ReadonlySet<string>;
   toggleSelected: (id: string) => void;
+  /** Ticks or clears every row given — the page's header checkbox. */
+  setAllSelected: (ids: string[], on: boolean) => void;
   /** Which platform each channel is, for the mark on its chip. */
   channelById: ReadonlyMap<string, { connectorKey: string; displayName: string }>;
 }
@@ -112,7 +114,25 @@ function buildColumns(showImages: boolean): ColumnDef<InventoryRow>[] {
   return [
     {
       id: 'select',
-      header: '',
+      header: ({ table }) => {
+        const meta = table.options.meta as InventoryTableMeta;
+        const ids = table.getRowModel().rows.map((row) => row.original.inventoryItemId);
+        const ticked = ids.filter((id) => meta.selected.has(id)).length;
+        const all = ids.length > 0 && ticked === ids.length;
+        return (
+          <input
+            type="checkbox"
+            checked={all}
+            ref={(el) => {
+              if (el) el.indeterminate = ticked > 0 && !all;
+            }}
+            disabled={ids.length === 0}
+            onChange={(e) => meta.setAllSelected(ids, e.target.checked)}
+            aria-label="Select all on this page"
+            title="Select all on this page"
+          />
+        );
+      },
       cell: ({ row, table }) => {
         const meta = table.options.meta as InventoryTableMeta;
         const id = row.original.inventoryItemId;
@@ -232,6 +252,9 @@ function buildColumns(showImages: boolean): ColumnDef<InventoryRow>[] {
   ];
 }
 
+/** The API's limit on one add-to-channel run; it refuses a longer one. */
+const MAX_ADD = 50;
+
 /**
  * Add the ticked rows to a channel, priced from the market.
  *
@@ -260,6 +283,7 @@ function AddSelectedToChannel({
 
   const ids = useMemo(() => [...selected], [selected]);
   const rows = preview.data ?? [];
+  const tooMany = ids.length > MAX_ADD;
   const priceable = rows.filter((r) => r.price !== null);
 
   return (
@@ -286,10 +310,15 @@ function AddSelectedToChannel({
       </select>
 
       {channelId !== '' && !preview.data && (
-        <button type="button" disabled={preview.isPending} onClick={() => preview.mutate(ids)}>
+        <button
+          type="button"
+          disabled={preview.isPending || tooMany}
+          onClick={() => preview.mutate(ids)}
+        >
           {preview.isPending ? 'Checking…' : 'Preview prices'}
         </button>
       )}
+      {tooMany && <span className="muted">Adding to a channel takes {MAX_ADD} at a time.</span>}
 
       {preview.data && !allocate.data && (
         <>
@@ -435,6 +464,16 @@ export function InventoryListPage() {
       return next;
     });
   }, []);
+  const setAllSelected = useCallback((ids: string[], on: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
 
   const filterKey = JSON.stringify([
     search.search,
@@ -445,6 +484,9 @@ export function InventoryListPage() {
     search.linked,
     search.notLinked,
     search.page,
+    search.pageSize,
+    search.sortBy,
+    search.sortDir,
     inStockOnly,
   ]);
   const { data: user } = useCurrentUser();
@@ -533,6 +575,7 @@ export function InventoryListPage() {
       requestApply,
       selected,
       toggleSelected,
+      setAllSelected,
       channelById,
     } satisfies InventoryTableMeta,
   });
@@ -885,9 +928,11 @@ export function InventoryListPage() {
           >
             Previous
           </button>
-          <span className="muted">
-            Page {page} of {pageCount}
-          </span>
+          <PageBox
+            page={page}
+            pageCount={pageCount}
+            onGo={(next) => void navigate({ search: (p) => ({ ...p, page: next }) })}
+          />
           <button
             type="button"
             disabled={page >= pageCount}
@@ -914,6 +959,58 @@ export function InventoryListPage() {
         />
       )}
     </section>
+  );
+}
+
+/**
+ * "Page [3] of 172": type a number and press Enter, or click away. A number past
+ * either end goes to that end; anything else puts the current page back.
+ */
+function PageBox({
+  page,
+  pageCount,
+  onGo,
+}: {
+  page: number;
+  pageCount: number;
+  onGo: (page: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(page));
+  useEffect(() => setDraft(String(page)), [page]);
+
+  const go = () => {
+    const wanted = Number(draft.trim() || Number.NaN);
+    if (!Number.isInteger(wanted)) {
+      setDraft(String(page));
+      return;
+    }
+    const next = Math.min(Math.max(wanted, 1), pageCount);
+    setDraft(String(next));
+    if (next !== page) onGo(next);
+  };
+
+  return (
+    <form
+      className="page-box muted"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go();
+      }}
+    >
+      <label>
+        Page{' '}
+        <input
+          inputMode="numeric"
+          value={draft}
+          size={Math.max(String(pageCount).length, 2)}
+          onChange={(e) => setDraft(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          onBlur={go}
+          aria-label="Page number"
+        />
+      </label>{' '}
+      of {pageCount}
+    </form>
   );
 }
 

@@ -49,6 +49,8 @@ export interface CatalogEntry {
   name: string;
   setName: string | null;
   game: string | null;
+  /** Absent where the source published none, or the item predates storing it. */
+  collectorNumber?: string;
   /** The pair a link re-verifies the product by. Absent for a name-only item. */
   attribution?: { sourceKey: string; sourceId: string };
   /** Inventory held for this product, one per SKU. */
@@ -123,6 +125,7 @@ export interface CompareCandidate {
   name: string;
   setName: string | null;
   game: string | null;
+  collectorNumber?: string;
   evidence: CompareEvidence;
   inventoryItemId?: string;
   onHand?: number;
@@ -334,6 +337,7 @@ function candidatesFor(
       name: entry.name,
       setName: entry.setName,
       game: entry.game,
+      ...(entry.collectorNumber ? { collectorNumber: entry.collectorNumber } : {}),
       evidence,
       ...(entry.attribution ? { attribution: entry.attribution } : {}),
     };

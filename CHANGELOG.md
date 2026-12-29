@@ -5,6 +5,22 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.18] — 2026-12-29
+
+Draft tag rules for sets that have none. No migration and no new scope.
+
+### Added
+
+- **Draft rules for sets without one**, under a Shopify channel's new-listing rules. Each set
+  you hold on the channel with no set tag rule gets a suggested tag: the one its listings
+  already carry, else a matching tag from your store, else a new one spelled from the set name.
+  Nothing is kept until you press Add and then Save.
+
+### Changed
+
+- The store's tag list is read up to 10,000 tags, up from 500.
+- A channel may hold up to 2,000 tag rules, up from 500.
+
 ## [0.16.17] — 2026-12-29
 
 Select all and jump to a page on Inventory, and clearer matches when linking. No migration.

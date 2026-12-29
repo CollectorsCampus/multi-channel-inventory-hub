@@ -215,7 +215,7 @@ export class IntakeAndListDto extends IntakeDto {
 }
 
 export class ListTagsQueryDto {
-  @ApiPropertyOptional({ description: 'Most tags to return.', default: 500 })
+  @ApiPropertyOptional({ description: 'Most tags to return.', default: 10000 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

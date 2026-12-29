@@ -493,6 +493,8 @@ export interface ChannelListing {
   /** The channel's advertised quantity, where it reports one. */
   quantity?: number;
   active?: boolean;
+  /** The tags the platform files the listing under, verbatim, where it has them. */
+  tags?: readonly string[];
   /**
    * Where the platform's own admin shows this listing, when it can be built from
    * what the enumeration already read. Never constructed from a guess: a link

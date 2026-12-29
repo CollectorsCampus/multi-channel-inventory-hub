@@ -44,6 +44,7 @@ import {
 } from '../api/pricing';
 import { useLocalSets } from '../api/catalog';
 import { suggestChoice, suggestTag } from '../tagSuggest';
+import { SetTagDrafts } from '../components/SetTagDrafts';
 import { externalLinks } from '../externalLinks';
 import type { TagRule, VendorRule, MetafieldRule } from '../api/channels';
 
@@ -906,6 +907,14 @@ function ListingDefaults({ channel }: { channel: Channel }) {
           Add rule
         </button>
       </div>
+
+      {channel.capabilities.includes('listing.tags') && (
+        <SetTagDrafts
+          channelId={channel.id}
+          rules={rules}
+          onAdd={(drafted) => drafted.forEach(addRule)}
+        />
+      )}
 
       <h4>Vendor</h4>
       <p className="field-hint">

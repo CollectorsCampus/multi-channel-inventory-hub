@@ -928,6 +928,7 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
         if (node.sku) listing.sku = node.sku;
         if (node.hubCode?.value) listing.hubSku = node.hubCode.value;
         if (node.barcode) listing.barcode = node.barcode;
+        if (node.product?.tags) listing.tags = node.product.tags;
 
         if (node.price) {
           listing.price = priceToCents(node.price);
@@ -971,7 +972,9 @@ export function createShopifyConnector(options: ShopifyConnectorOptions = {}): C
      * normalising would quietly offer the wrong one.
      */
     async listTags(ctx: Ctx, req: ListTagsRequest): Promise<string[]> {
-      const ceiling = Math.max(req.limit ?? 500, 1);
+      // High, because a store passes a few hundred tags quickly and one cut off
+      // the end looks exactly like a tag the store does not use.
+      const ceiling = Math.max(req.limit ?? 10_000, 1);
       const tags: string[] = [];
       let cursor: string | null = null;
 
@@ -1986,7 +1989,7 @@ interface EnumeratedVariantNode {
   barcode?: string;
   price?: string;
   legacyResourceId?: string;
-  product?: { title?: string; status?: string; legacyResourceId?: string };
+  product?: { title?: string; status?: string; legacyResourceId?: string; tags?: string[] };
 }
 
 const ENUMERATE_LISTINGS_QUERY = /* GraphQL */ `
@@ -2011,6 +2014,7 @@ const ENUMERATE_LISTINGS_QUERY = /* GraphQL */ `
           title
           status
           legacyResourceId
+          tags
         }
       }
     }

@@ -151,6 +151,24 @@ export function useChannelTags(channelInstanceId: string, enabled: boolean) {
   });
 }
 
+/** A proposed `set` tag rule, for review. Mirrors `SetTagDraft` on the API. */
+export interface SetTagDraft {
+  setName: string;
+  game: string | null;
+  items: number;
+  tag: string;
+  source: 'listings' | 'store' | 'new' | 'choose';
+  include: boolean;
+  options?: string[];
+}
+
+/** A mutation because it reads the whole store: only on a button press. */
+export function useDraftSetTags(channelInstanceId: string) {
+  return useMutation({
+    mutationFn: () => apiFetch<SetTagDraft[]>(`/channels/${channelInstanceId}/listings/set-tags`),
+  });
+}
+
 /** Where a listing lives on its channel — the storefront page and the admin page. */
 export interface ListingUrl {
   /** Null while the listing has no public page (draft, unpublished). */

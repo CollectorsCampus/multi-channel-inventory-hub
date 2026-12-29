@@ -5,6 +5,23 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.17] — 2026-12-29
+
+Select all and jump to a page on Inventory, and clearer matches when linking. No migration.
+
+### Added
+
+- **Select all on the Inventory page.** A checkbox at the top of the table ticks every row on
+  that page. Adding to a channel still takes 50 at a time, and says so when more are ticked.
+- **A page number box.** Type a page next to the Previous and Next buttons and press Enter.
+
+### Changed
+
+- **Matches under "In the hub" show the condition, printing and language** that linking would
+  use, and the hub's card number, so a same-name card from another set stands out.
+- Ticked inventory rows now clear when you re-sort or change the rows per page.
+- Minor and patch dependency updates, including NestJS 11.2.15 and BullMQ 6.9.1.
+
 ## [0.16.16] — 2026-12-27
 
 Ingest a whole game in the background, and tell export comparison rows apart. No migration.

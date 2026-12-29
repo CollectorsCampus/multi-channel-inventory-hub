@@ -1,6 +1,6 @@
 {
   "name": "@hub/catalog-tcgcsv",
-  "version": "0.16.16",
+  "version": "0.16.17",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "main": "./dist/index.js",

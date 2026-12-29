@@ -6,6 +6,7 @@ import { ListingCreationService } from './listing-creation.service';
 import { ListingImagesService } from './listing-images.service';
 import { ListingAttributesService } from './listing-attributes.service';
 import { SinglesListingService } from './singles-listing.service';
+import { SetTagDraftsService } from './set-tag-drafts.service';
 import {
   BackfillAttributesDto,
   CreateListingsDto,
@@ -30,7 +31,21 @@ export class ListingsController {
     private readonly images: ListingImagesService,
     private readonly backfill: ListingAttributesService,
     private readonly singles: SinglesListingService,
+    private readonly setTags: SetTagDraftsService,
   ) {}
+
+  @Get('set-tags')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'A drafted tag rule for every held set that has none. Changes nothing.',
+    description:
+      'Taken from the tags each set’s listings already carry, then from the store’s tag list, ' +
+      'and otherwise spelled from the set name and marked as new. Nothing is saved: the rules ' +
+      'are for review.',
+  })
+  draftSetTags(@Param('id') channelInstanceId: string) {
+    return this.setTags.draft(channelInstanceId);
+  }
 
   @Post('singles/check')
   @RequireRole('admin')

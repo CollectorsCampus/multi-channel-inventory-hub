@@ -6,6 +6,7 @@ import { ListingImagesService } from './listing-images.service';
 import { ListingAttributesService } from './listing-attributes.service';
 import { ListingsController } from './listings.controller';
 import { SinglesListingService } from './singles-listing.service';
+import { SetTagDraftsService } from './set-tag-drafts.service';
 
 /**
  * Its own module rather than part of `MatchingModule`, although the two are
@@ -23,6 +24,7 @@ import { SinglesListingService } from './singles-listing.service';
     ListingImagesService,
     ListingAttributesService,
     SinglesListingService,
+    SetTagDraftsService,
   ],
   exports: [ListingCreationService],
 })

@@ -120,7 +120,8 @@ export class ChannelListingDefaultsDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(500)
+  // One per set held, and a single game publishes hundreds.
+  @ArrayMaxSize(2000)
   @ValidateNested({ each: true })
   @Type(() => TagRuleDto)
   tagRules?: TagRuleDto[];

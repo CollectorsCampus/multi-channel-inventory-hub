@@ -399,6 +399,7 @@ export class ListingComparisonService {
           name: true,
           setName: true,
           game: true,
+          collectorNumber: true,
           externalRefs: { select: { source: true, externalId: true } },
           skus: {
             select: {
@@ -418,6 +419,7 @@ export class ListingComparisonService {
           name: row.name,
           setName: row.setName,
           game: row.game,
+          ...(row.collectorNumber ? { collectorNumber: row.collectorNumber } : {}),
           ...(attribution
             ? { attribution: { sourceKey: attribution.source, sourceId: attribution.externalId } }
             : {}),

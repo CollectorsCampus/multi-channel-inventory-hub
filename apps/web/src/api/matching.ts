@@ -172,6 +172,7 @@ export interface CompareCandidate {
   name: string;
   setName: string | null;
   game: string | null;
+  collectorNumber?: string;
   evidence: 'name-and-set' | 'name';
   inventoryItemId?: string;
   onHand?: number;

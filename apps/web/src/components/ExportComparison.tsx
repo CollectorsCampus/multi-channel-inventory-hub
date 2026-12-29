@@ -1056,7 +1056,8 @@ function CountPicker({
 }
 
 function describeCandidate(candidate: CompareCandidate): string {
-  const where = [candidate.setName, candidate.game].filter(Boolean).join(' · ');
+  const number = candidate.collectorNumber && `#${candidate.collectorNumber}`;
+  const where = [candidate.setName, candidate.game, number].filter(Boolean).join(' · ');
   const evidence = candidate.evidence === 'name-and-set' ? 'same name and set' : 'same name only';
   const held =
     candidate.kind === 'inventory'
@@ -1414,6 +1415,8 @@ function PickTable({
                         <span className="cell-title">{candidate.name}</span>
                       )}
                       <span className="cell-sub">{describeCandidate(candidate)}</span>
+                      {/* A held match is this exact SKU; linking an unheld one creates it. */}
+                      <SkuLine sku={row} />
                       {candidate.alreadyLinkedTo && (
                         <span className="cell-sub severity-warning">
                           Already linked to listing <code>{candidate.alreadyLinkedTo}</code> — one

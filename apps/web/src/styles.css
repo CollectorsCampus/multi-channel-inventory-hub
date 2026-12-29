@@ -1225,6 +1225,17 @@ button.sort {
   margin-top: 1rem;
 }
 
+/* A bare form stacks its children; this one is a line of text with a box in it. */
+.page-box {
+  display: block;
+}
+
+.page-box input {
+  width: 5rem;
+  padding: 0.25rem 0.4rem;
+  text-align: center;
+}
+
 /* --- detail --- */
 
 .stat-row {

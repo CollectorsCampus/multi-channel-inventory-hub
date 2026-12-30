@@ -5,6 +5,10 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.20] — 2026-12-30
+
+Minimum prices by rarity. **One migration** (an added column), applied at start-up; no new scope.
+
 ### Added
 
 - **Minimum price by rarity**, in a channel's repricing rules. Each replaces the general floor

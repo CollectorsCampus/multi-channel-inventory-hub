@@ -1624,8 +1624,12 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#239** is on `main` and released as **v0.16.19**, which has no
-migration: the listing-rule back-fill has "Apply to all", a background run over every listing on a
+None. Everything through **#241** is on `main` and released as **v0.16.20**, which adds one
+column (`catalog_items.rarity`): a channel's repricing rules take a **minimum price by rarity**,
+each replacing the general floor for that rarity. Only tcgcsv supplies rarity, and the sweep fills
+it in for items already on a channel. A price under its minimum is raised without review; what the
+market asks above it still follows the auto-apply limits (the operator asked for the minimums on
+Double and Ultra Rare only). 0.16.19 (no migration): the listing-rule back-fill has "Apply to all", a background run over every listing on a
 channel (`listings/listing-rules-run.service.ts`; the same plan/progress settings-row shape as the
 whole-game ingest, operator-started only; the operator ran it on the live store 2026-12-30 and it
 works). 0.16.18 let a Shopify channel's new-listing rules draft a tag rule for every held set that
@@ -1705,7 +1709,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.20 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.21 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Background ingest** (`catalog/catalog-ingest-run.service.ts`, 0.16.16): more than ten sets

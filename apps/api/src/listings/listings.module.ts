@@ -7,6 +7,8 @@ import { ListingAttributesService } from './listing-attributes.service';
 import { ListingsController } from './listings.controller';
 import { SinglesListingService } from './singles-listing.service';
 import { SetTagDraftsService } from './set-tag-drafts.service';
+import { ListingRulesRunService } from './listing-rules-run.service';
+import { ListingRulesWorker } from './listing-rules.worker';
 
 /**
  * Its own module rather than part of `MatchingModule`, although the two are
@@ -25,6 +27,8 @@ import { SetTagDraftsService } from './set-tag-drafts.service';
     ListingAttributesService,
     SinglesListingService,
     SetTagDraftsService,
+    ListingRulesRunService,
+    ListingRulesWorker,
   ],
   exports: [ListingCreationService],
 })

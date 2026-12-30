@@ -14,6 +14,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { MAX_ITEMS } from './listing-creation.service';
+import { MAX_RUN_LISTINGS } from './listing-rules-run.service';
 import { IntakeDto } from '../inventory/inventory.dto';
 
 /**
@@ -237,4 +238,18 @@ export class RunSinglesDto {
   @ApiProperty({ description: 'Put them on sale, rather than leaving drafts.' })
   @IsBoolean()
   publish!: boolean;
+}
+
+export class StartRuleRunDto {
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Only these ledger items. Omit for every listing the rules give something to.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_RUN_LISTINGS)
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  inventoryItemIds?: string[];
 }

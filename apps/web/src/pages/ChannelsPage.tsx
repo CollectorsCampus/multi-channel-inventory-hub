@@ -26,6 +26,8 @@ import { ApiError } from '../api/client';
 import {
   MAX_ITEMS,
   useBackfillAttributes,
+  useRuleRun,
+  useStartRuleRun,
   useChannelMetafields,
   useChannelPendingImages,
   useChannelPendingAttributes,
@@ -44,6 +46,7 @@ import {
 } from '../api/pricing';
 import { useLocalSets } from '../api/catalog';
 import { suggestChoice, suggestTag } from '../tagSuggest';
+import { RuleRunPanel } from '../components/RuleRunPanel';
 import { SetTagDrafts } from '../components/SetTagDrafts';
 import { externalLinks } from '../externalLinks';
 import type { TagRule, VendorRule, MetafieldRule } from '../api/channels';
@@ -1298,6 +1301,12 @@ function ListingRuleBackfill({ channel }: { channel: Channel }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
+  const run = useRuleRun(channel.id, channel.capabilities.includes('listing.attributes'));
+  const startRun = useStartRuleRun(channel.id);
+  const status = run.data ?? null;
+  const running = status?.state === 'running';
+  const active = running || status?.state === 'paused';
   /**
    * Listings this session has already put through, so successive runs march
    * down the list instead of re-offering the same first batch.
@@ -1353,7 +1362,11 @@ function ListingRuleBackfill({ channel }: { channel: Channel }) {
   if (!channel.capabilities.includes('listing.attributes')) return null;
 
   const all = pending.data ?? [];
-  const rows = all.filter((r) => !done.has(r.inventoryItemId));
+  // A background run remembers what it applied, for as long as the rules stay
+  // the same, so those rows do not come back after a reload.
+  const settled = new Set(status?.settledIds ?? []);
+  const rows = all.filter((r) => !done.has(r.inventoryItemId) && !settled.has(r.inventoryItemId));
+  const finished = done.size + settled.size;
   const chosen = rows.filter((r) => selected.has(r.inventoryItemId));
 
   const toggle = (id: string) =>
@@ -1389,7 +1402,17 @@ function ListingRuleBackfill({ channel }: { channel: Channel }) {
   };
 
   return (
-    <ChannelSection title="Apply listing rules to existing listings" id={sectionId}>
+    <ChannelSection
+      title="Apply listing rules to existing listings"
+      id={sectionId}
+      state={
+        active ? (
+          <span className="summary-state summary-state-quiet">
+            {running ? 'applying' : 'paused'} · {status.done} of {status.total}
+          </span>
+        ) : undefined
+      }
+    >
       <p className="muted">
         Rules describe a product when it is created, so a rule written later never reaches what is
         already on the storefront. This adds the tags each listing&rsquo;s rules produce, and fills
@@ -1432,8 +1455,10 @@ function ListingRuleBackfill({ channel }: { channel: Channel }) {
         </div>
       )}
       {backfill.isError && <FormError error={backfill.error as Error} />}
+      {status && <RuleRunPanel channelInstanceId={channel.id} status={status} />}
+      {startRun.isError && <FormError error={startRun.error as Error} />}
 
-      {!open ? (
+      {running ? null : !open ? (
         <button type="button" className="ghost" onClick={() => setOpen(true)}>
           Show listings and what their rules give them
         </button>
@@ -1443,8 +1468,8 @@ function ListingRuleBackfill({ channel }: { channel: Channel }) {
         <p className="muted">Loading…</p>
       ) : rows.length === 0 ? (
         <p className="field-hint">
-          {done.size > 0
-            ? `All ${done.size} listing(s) have been through. Nothing left to apply.`
+          {finished > 0
+            ? 'Every matching listing has had these rules applied. Nothing left to apply.'
             : 'No linked listing on this channel matches a rule. Nothing to apply.'}
         </p>
       ) : (
@@ -1491,19 +1516,51 @@ function ListingRuleBackfill({ channel }: { channel: Channel }) {
                 {backfill.isPending ? 'Applying…' : `Apply to ${chosen.length} listing(s)`}
               </button>
             )}
+            {!confirming && !confirmingAll && (
+              <button
+                type="button"
+                disabled={active || backfill.isPending || startRun.isPending}
+                onClick={() => setConfirmingAll(true)}
+              >
+                Apply to all {rows.length}
+              </button>
+            )}
           </div>
+
+          {confirmingAll && (
+            <div className="inline-form">
+              <span className="muted">
+                Apply these rules to all {rows.length} listing(s) on the live store? It takes
+                roughly {Math.max(1, Math.round((rows.length * 0.6) / 60))} minute(s) and carries on
+                if you close this page.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingAll(false);
+                  setSelected(new Set());
+                  startRun.mutate({ inventoryItemIds: rows.map((r) => r.inventoryItemId) });
+                }}
+              >
+                Yes, apply all
+              </button>
+              <button type="button" className="ghost" onClick={() => setConfirmingAll(false)}>
+                No
+              </button>
+            </div>
+          )}
 
           <div className="inline-form">
             {rows.length > MAX_ITEMS && (
               <span className="muted">
-                One run updates at most {MAX_ITEMS}. Apply, then select the next batch — done
-                listings drop off this list.
+                A selection takes at most {MAX_ITEMS}; &ldquo;Apply to all&rdquo; does the whole
+                list in the background.
               </span>
             )}
-            {done.size > 0 && <span className="muted">{done.size} done so far</span>}
+            {finished > 0 && <span className="muted">{finished} already applied</span>}
           </div>
 
-          <table className="compact">
+          <table className="compact wraps">
             <tbody>
               {rows.map((row) => (
                 <tr key={row.inventoryItemId}>

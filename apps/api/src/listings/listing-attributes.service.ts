@@ -31,11 +31,11 @@ import { MAX_ITEMS } from './listing-creation.service';
  *
  * ## Never automatic
  *
- * Nothing here is reachable from a push, a sweep or a queue. It writes to a
- * live storefront, so the operator selects the rows exactly as they do for an
- * image re-push, and a run larger than {@link MAX_ITEMS} is refused rather
- * than truncated: a partial batch of storefront writes is indistinguishable
- * from a complete one afterwards.
+ * Nothing here is reachable from a push or a sweep. It writes to a live
+ * storefront, so it happens only when the operator asks: for the rows they
+ * selected, where a request larger than {@link MAX_ITEMS} is refused rather
+ * than truncated, or for every listing as a background run they start and can
+ * pause or stop, which counts what it has done (listing-rules-run.service.ts).
  *
  * ## Why the preview does not read the store
  *

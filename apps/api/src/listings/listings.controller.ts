@@ -7,6 +7,7 @@ import { ListingImagesService } from './listing-images.service';
 import { ListingAttributesService } from './listing-attributes.service';
 import { SinglesListingService } from './singles-listing.service';
 import { SetTagDraftsService } from './set-tag-drafts.service';
+import { ListingRulesRunService } from './listing-rules-run.service';
 import {
   BackfillAttributesDto,
   CreateListingsDto,
@@ -14,6 +15,7 @@ import {
   ListTagsQueryDto,
   PushListingImagesDto,
   RunSinglesDto,
+  StartRuleRunDto,
 } from './listings.dto';
 
 /**
@@ -30,6 +32,7 @@ export class ListingsController {
     private readonly creation: ListingCreationService,
     private readonly images: ListingImagesService,
     private readonly backfill: ListingAttributesService,
+    private readonly ruleRuns: ListingRulesRunService,
     private readonly singles: SinglesListingService,
     private readonly setTags: SetTagDraftsService,
   ) {}
@@ -105,6 +108,52 @@ export class ListingsController {
     @CurrentUser() user: AuthenticatedPrincipal,
   ) {
     return this.backfill.apply(channelInstanceId, body.inventoryItemIds, user.userId);
+  }
+
+  @Get('attributes/run')
+  @RequireRole('editor')
+  @ApiOperation({ summary: 'The background run of the rules on this channel, or null.' })
+  async ruleRunStatus(@Param('id') channelInstanceId: string) {
+    return { run: await this.ruleRuns.status(channelInstanceId) };
+  }
+
+  @Post('attributes/run')
+  @RequireRole('editor')
+  @ApiOperation({
+    summary: 'Apply the rules to every listing they give something to, in the background.',
+    description:
+      'The same additive change as the backfill, a few listings at a time on the server, so it ' +
+      'is not limited to one request. Pausable, and it survives a restart.',
+  })
+  async startRuleRun(
+    @Param('id') channelInstanceId: string,
+    @Body() body: StartRuleRunDto,
+    @CurrentUser() user: AuthenticatedPrincipal,
+  ) {
+    return {
+      run: await this.ruleRuns.start(channelInstanceId, body.inventoryItemIds, user.userId),
+    };
+  }
+
+  @Post('attributes/run/pause')
+  @RequireRole('editor')
+  @ApiOperation({ summary: 'Pause the background run of the rules.' })
+  async pauseRuleRun(@Param('id') channelInstanceId: string) {
+    return { run: await this.ruleRuns.pause(channelInstanceId) };
+  }
+
+  @Post('attributes/run/resume')
+  @RequireRole('editor')
+  @ApiOperation({ summary: 'Carry on a paused run of the rules.' })
+  async resumeRuleRun(@Param('id') channelInstanceId: string) {
+    return { run: await this.ruleRuns.resume(channelInstanceId) };
+  }
+
+  @Post('attributes/run/stop')
+  @RequireRole('editor')
+  @ApiOperation({ summary: 'Stop the background run of the rules.' })
+  async stopRuleRun(@Param('id') channelInstanceId: string) {
+    return { run: await this.ruleRuns.stop(channelInstanceId) };
   }
 
   @Get('tags')

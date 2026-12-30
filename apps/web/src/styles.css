@@ -493,6 +493,16 @@ table.compact td {
   padding: 0.3rem 0.5rem;
 }
 
+/* For a table inside a card, where one long product name would otherwise
+   stretch every column past the edge. */
+table.wraps td {
+  white-space: normal;
+}
+
+table.wraps input[type='checkbox'] {
+  flex: none;
+}
+
 .schema-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));

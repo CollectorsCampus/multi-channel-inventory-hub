@@ -1625,8 +1625,11 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#237** is on `main` and released as **v0.16.18**, which has no
-migration: a Shopify channel's new-listing rules can draft a tag rule for every held set that
+None. Everything through **#239** is on `main` and released as **v0.16.19**, which has no
+migration: the listing-rule back-fill has "Apply to all", a background run over every listing on a
+channel (`listings/listing-rules-run.service.ts`; the same plan/progress settings-row shape as the
+whole-game ingest, operator-started only, tested with a faked connector, not yet run on the live
+store). 0.16.18 let a Shopify channel's new-listing rules draft a tag rule for every held set that
 has none (`listings/set-tag-drafts.ts`; a proposal the operator reviews and saves, so the hub
 still never applies a tag it made up). 0.16.17 gave Inventory a select-all checkbox and a page number box, and hub matches in the
 export comparison show condition, printing, language and number. 0.16.16 added background
@@ -1703,7 +1706,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.19 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.20 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Background ingest** (`catalog/catalog-ingest-run.service.ts`, 0.16.16): more than ten sets

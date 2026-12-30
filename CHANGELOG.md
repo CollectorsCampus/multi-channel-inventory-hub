@@ -5,6 +5,21 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.19] — 2026-12-30
+
+Apply listing rules to every listing at once. No migration and no new scope.
+
+### Added
+
+- **Apply to all**, on a channel's "Apply listing rules to existing listings". It runs on the
+  server, so you can close the page. It shows its progress, can be paused or stopped, carries
+  on after a restart, pauses itself when a whole batch fails, and can retry what failed.
+  Finished listings drop off the list until the rules change.
+
+### Fixed
+
+- A long product name no longer pushes that list's table past the edge of the channel card.
+
 ## [0.16.18] — 2026-12-29
 
 Draft tag rules for sets that have none. No migration and no new scope.

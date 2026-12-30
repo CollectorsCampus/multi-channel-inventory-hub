@@ -374,6 +374,72 @@ export function useBackfillAttributes(channelInstanceId: string) {
   });
 }
 
+/** The rules being applied to every listing, on the server. */
+export interface RuleRunStatus {
+  state: 'running' | 'paused' | 'stopped' | 'finished';
+  haltReason?: string;
+  total: number;
+  done: number;
+  updated: number;
+  unchanged: number;
+  failed: number;
+  problems: Array<{ inventoryItemId: string; name?: string; message: string }>;
+  secondsLeft?: number;
+  startedAt: string;
+  finishedAt?: string;
+  /** Once the run is no longer going. */
+  failedIds?: string[];
+  /** Listings these rules have been applied to; absent once the rules change. */
+  settledIds?: string[];
+}
+
+// Under the channel's key, so saving its rules fetches this again.
+const ruleRunKey = (channelInstanceId: string) => [
+  'channels',
+  channelInstanceId,
+  'attributes',
+  'run',
+];
+
+export function useRuleRun(channelInstanceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ruleRunKey(channelInstanceId),
+    queryFn: async () =>
+      (
+        await apiFetch<{ run: RuleRunStatus | null }>(
+          `/channels/${channelInstanceId}/listings/attributes/run`,
+        )
+      ).run,
+    enabled,
+    refetchInterval: (query) => (query.state.data?.state === 'running' ? 3000 : false),
+  });
+}
+
+function useRuleRunAction<T>(channelInstanceId: string, path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: T) =>
+      apiFetch<{ run: RuleRunStatus }>(
+        `/channels/${channelInstanceId}/listings/attributes/${path}`,
+        { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) },
+      ),
+    onSuccess: ({ run }) => queryClient.setQueryData(ruleRunKey(channelInstanceId), run),
+  });
+}
+
+export function useStartRuleRun(channelInstanceId: string) {
+  return useRuleRunAction<{ inventoryItemIds: string[] }>(channelInstanceId, 'run');
+}
+export function usePauseRuleRun(channelInstanceId: string) {
+  return useRuleRunAction<void>(channelInstanceId, 'run/pause');
+}
+export function useResumeRuleRun(channelInstanceId: string) {
+  return useRuleRunAction<void>(channelInstanceId, 'run/resume');
+}
+export function useStopRuleRun(channelInstanceId: string) {
+  return useRuleRunAction<void>(channelInstanceId, 'run/stop');
+}
+
 /** What listing every single in stock would do. */
 export interface SinglesCheck {
   planId: string;

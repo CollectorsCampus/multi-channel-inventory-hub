@@ -299,15 +299,20 @@ export class IntakeService {
   ): Promise<boolean> {
     const current = await this.prisma.catalogItem.findUnique({
       where: { id: catalogItemId },
-      select: { game: true, setName: true, imageUrl: true, collectorNumber: true },
+      select: { game: true, setName: true, imageUrl: true, collectorNumber: true, rarity: true },
     });
     if (!current) return false;
 
     // `name`/`searchName` are intentionally absent: a created item always has a
     // name, so under fill-empty-only there is nothing to fill and nothing to
     // overwrite.
-    const data: { game?: string; setName?: string; imageUrl?: string; collectorNumber?: string } =
-      {};
+    const data: {
+      game?: string;
+      setName?: string;
+      imageUrl?: string;
+      collectorNumber?: string;
+      rarity?: string;
+    } = {};
     if (isBlank(current.game) && candidate.game) data.game = candidate.game;
     if (isBlank(current.setName) && candidate.setName) data.setName = candidate.setName;
     if (isBlank(current.imageUrl) && candidate.imageUrl) data.imageUrl = candidate.imageUrl;
@@ -317,6 +322,7 @@ export class IntakeService {
     if (isBlank(current.collectorNumber) && candidate.collectorNumber) {
       data.collectorNumber = candidate.collectorNumber;
     }
+    if (isBlank(current.rarity) && candidate.rarity) data.rarity = candidate.rarity;
 
     if (Object.keys(data).length === 0) return false;
 
@@ -360,6 +366,7 @@ export class IntakeService {
         setName: candidate.setName ?? null,
         imageUrl: candidate.imageUrl ?? null,
         collectorNumber: candidate.collectorNumber ?? null,
+        rarity: candidate.rarity ?? null,
         externalRefs: {
           create: refs.map(([source, externalId]) => ({ source, externalId })),
         },

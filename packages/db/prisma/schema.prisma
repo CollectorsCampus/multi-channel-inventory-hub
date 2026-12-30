@@ -72,6 +72,11 @@ model CatalogItem {
   /// one product — and titles, someday.
   collectorNumber String? @map("collector_number")
 
+  /// As the source spells it ("Double Rare", "SR"). Null until a source that
+  /// publishes one has been read; the price sweep fills it for held items.
+  /// Repricing keys its per-rarity minimums on it.
+  rarity String?
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 

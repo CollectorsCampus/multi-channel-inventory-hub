@@ -33,6 +33,13 @@ export class PricingController {
     return this.reprice.sweep();
   }
 
+  @Get('rarities')
+  @RequireRole('editor')
+  @ApiOperation({ summary: 'Rarities of the items on channels, for per-rarity minimums.' })
+  async rarities() {
+    return this.reprice.listRarities();
+  }
+
   @Get('proposals')
   @RequireRole('viewer')
   @ApiOperation({

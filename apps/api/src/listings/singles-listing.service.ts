@@ -8,7 +8,7 @@ import { ChannelContextFactory, type ResolvedChannel } from '../connectors/chann
 import { InventoryService } from '../inventory/inventory.service';
 import { ListingCreationService, titleFor } from './listing-creation.service';
 import { MinIntervalLimiter, intervalFor } from '../catalog/rate-limiter';
-import { parseRepricingPolicy } from '../pricing/repricing';
+import { floorFor, parseRepricingPolicy } from '../pricing/repricing';
 import { NON_SINGLE_CONDITIONS } from '../matching/compare';
 import { QUANTITIES, saleQuantity } from '../matching/listing-comparison.service';
 import { planSingles, type SingleForSale, type SinglesEntry } from './singles-plan';
@@ -76,23 +76,12 @@ export class SinglesListingService {
     const listings = await this.enumerate(channel);
     const items = await this.singles(channelInstanceId);
 
-    const [driven, instance] = await Promise.all([
-      this.prisma.channelAllocation.findMany({
-        where: { channelInstanceId, externalListingId: { not: null } },
-        select: { externalListingId: true },
-      }),
-      this.prisma.channelInstance.findUnique({
-        where: { id: channelInstanceId },
-        select: { repricingPolicy: true },
-      }),
-    ]);
+    const driven = await this.prisma.channelAllocation.findMany({
+      where: { channelInstanceId, externalListingId: { not: null } },
+      select: { externalListingId: true },
+    });
 
-    const plan = planSingles(
-      items,
-      listings,
-      new Set(driven.map((row) => row.externalListingId!)),
-      parseRepricingPolicy(instance?.repricingPolicy).floorCents,
-    );
+    const plan = planSingles(items, listings, new Set(driven.map((row) => row.externalListingId!)));
 
     // Linking first: it is quick, and each card linked is one more the grouping
     // can put a condition beside.
@@ -300,6 +289,11 @@ export class SinglesListingService {
   }
 
   private async singles(channelInstanceId: string): Promise<SingleForSale[]> {
+    const channel = await this.prisma.channelInstance.findUnique({
+      where: { id: channelInstanceId },
+      select: { repricingPolicy: true },
+    });
+    const policy = parseRepricingPolicy(channel?.repricingPolicy);
     const rows = await this.prisma.inventoryItem.findMany({
       where: {
         quantityOnHand: { gt: 0 },
@@ -319,6 +313,7 @@ export class SinglesListingService {
                 id: true,
                 name: true,
                 setName: true,
+                rarity: true,
                 externalRefs: { select: { source: true, externalId: true } },
               },
             },
@@ -348,7 +343,9 @@ export class SinglesListingService {
           (a) => a.channelInstanceId === channelInstanceId,
         )?.externalListingId;
         const price = own.get(row.id) ?? asked.get(row.id);
+        const floorCents = floorFor(policy, row.sku.catalogItem.rarity);
         return {
+          ...(floorCents !== undefined ? { floorCents } : {}),
           card: row.sku.catalogItem.id,
           inventoryItemId: row.id,
           title: titleFor(row.sku.catalogItem, true),

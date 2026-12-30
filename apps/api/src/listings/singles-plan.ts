@@ -24,6 +24,8 @@ export interface SingleForSale {
   linkedListingId?: string;
   /** Cents to sell a new listing for, where the operator has set one anywhere. */
   price?: number;
+  /** The channel's minimum for this card, where it differs by rarity. */
+  floorCents?: number;
 }
 
 export type SinglesEntry =
@@ -128,7 +130,7 @@ export function planSingles(
       skip('No price to list it at.');
       continue;
     }
-    const price = Math.max(item.price, floorCents);
+    const price = Math.max(item.price, item.floorCents ?? floorCents);
 
     const siblingId = refs
       .map((ref) => byCard.get(`${ref.source}:${ref.externalId}`))

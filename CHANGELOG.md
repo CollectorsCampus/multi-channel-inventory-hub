@@ -5,6 +5,25 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Added
+
+- **Minimum price by rarity**, in a channel's repricing rules. Each replaces the general floor
+  for cards of that rarity. Rarity comes from the catalogue and is filled in by the price sweep,
+  so run a sweep once after updating. Contains a migration.
+
+### Changed
+
+- A price under its minimum is now raised to it without waiting for review, the general floor
+  included. Anything the market asks above the minimum is still judged by your auto-apply limits.
+
+### Fixed
+
+- On the Match screen, a single-variant Shopify product can now match a name exactly. Its
+  " - Default Title" ending used to hold every such match down to a partial one.
+- On Compare & link, the box at the top of a table no longer ticks matches made on the name
+  alone. Tick those one at a time.
+- Saving the repricing form no longer drops the smallest-change setting, where one is set.
+
 ## [0.16.19] — 2026-12-30
 
 Apply listing rules to every listing at once. No migration and no new scope.

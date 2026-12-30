@@ -13,6 +13,8 @@ export interface RepricingPolicy {
   conditionPercents?: Record<string, number>;
   rounding?: 'none' | '99';
   floorCents?: number;
+  /** Minimums for particular rarities, each replacing `floorCents` for them. */
+  rarityFloors?: Array<{ rarity: string; floorCents: number }>;
   /**
    * The single threshold this began as. Still read, as the fallback for a
    * direction with no line of its own, so a policy stored before the split is
@@ -75,6 +77,7 @@ export function useRepriceSweep() {
     mutationFn: () => apiFetch<SweepReport>('/pricing/sweep', { method: 'POST' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: proposalKeys.list });
+      void queryClient.invalidateQueries({ queryKey: ['pricing', 'rarities'] });
       // Auto-applied prices change allocations the inventory views show.
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     },
@@ -99,4 +102,13 @@ export function useApplyProposal() {
 
 export function useDismissProposal() {
   return useProposalAction('dismiss');
+}
+
+export function useRarities(enabled: boolean) {
+  return useQuery({
+    queryKey: ['pricing', 'rarities'],
+    queryFn: () =>
+      apiFetch<Array<{ rarity: string; game: string | null; items: number }>>('/pricing/rarities'),
+    enabled,
+  });
 }

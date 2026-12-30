@@ -71,6 +71,12 @@ describe('planSingles', () => {
     expect(found.entries).toEqual([{ kind: 'new', inventoryItemId: '1', price: 99 }]);
   });
 
+  it('uses a card’s own minimum over the channel’s', () => {
+    const found = plan([single('1', { price: 10, floorCents: 99 })], [], 24);
+
+    expect(found.entries).toEqual([{ kind: 'new', inventoryItemId: '1', price: 99 }]);
+  });
+
   it('will not make a second product beside one of the same name', () => {
     const found = plan(
       [single('1')],

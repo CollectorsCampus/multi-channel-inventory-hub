@@ -248,3 +248,45 @@ describe('describeBasis', () => {
     );
   });
 });
+
+describe('minimums by rarity', () => {
+  const policy: RepricingPolicy = {
+    conditionPercents: { NM: 100 },
+    floorCents: 24,
+    rarityFloors: [
+      { rarity: 'Ultra Rare', floorCents: 99 },
+      { rarity: 'Double Rare', floorCents: 99 },
+    ],
+  };
+
+  it('uses the rarity’s own minimum, and the general one for everything else', () => {
+    expect(targetPrice(policy, 'NM', 10, 'Double Rare')).toBe(99);
+    expect(targetPrice(policy, 'NM', 10, 'ultra rare')).toBe(99);
+    // Not "Ultra Rare": the whole name has to match.
+    expect(targetPrice(policy, 'NM', 10, 'Rare')).toBe(24);
+    expect(targetPrice(policy, 'NM', 10)).toBe(24);
+    expect(targetPrice(policy, 'NM', 500, 'Double Rare')).toBe(500);
+  });
+
+  it('names the minimum it used', () => {
+    expect(describeBasis(policy, 'NM', 10, 'Double Rare')).toBe(
+      'NM at 100% of market $0.10, floor $0.99 for Double Rare',
+    );
+  });
+
+  it('round-trips, dropping entries that could never apply', () => {
+    const read = parseRepricingPolicy(
+      JSON.stringify({
+        rarityFloors: [
+          { rarity: ' Ultra Rare ', floorCents: 99 },
+          { rarity: '', floorCents: 99 },
+          { rarity: 'Holo Rare', floorCents: -1 },
+          { rarity: 'Rare', floorCents: '50' },
+          'Common',
+        ],
+      }),
+    );
+    expect(read.rarityFloors).toEqual([{ rarity: 'Ultra Rare', floorCents: 99 }]);
+    expect(parseRepricingPolicy(encodeRepricingPolicy(read))).toEqual(read);
+  });
+});

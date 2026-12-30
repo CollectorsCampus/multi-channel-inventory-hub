@@ -36,6 +36,16 @@ import { SKU_CONDITIONS, decodeJson } from '@hub/db';
  * writes the pair.
  */
 
+export interface RarityFloor {
+  rarity: string;
+  floorCents: number;
+}
+
+const MAX_RARITY_FLOORS = 100;
+const MAX_RARITY_LENGTH = 64;
+
+const rarityKey = (rarity: string) => rarity.trim().toLowerCase();
+
 export interface RepricingPolicy {
   /** The master switch. Off (or absent) means the sweep records prices but touches nothing. */
   enabled?: boolean;
@@ -51,6 +61,12 @@ export interface RepricingPolicy {
   rounding?: 'none' | '99';
   /** Never price below this, in cents. */
   floorCents?: number;
+  /**
+   * Minimums for particular rarities, each replacing {@link floorCents} for
+   * cards of that rarity. A list rather than a map, so that a name typed by the
+   * operator never becomes a property name.
+   */
+  rarityFloors?: RarityFloor[];
   /**
    * Largest percentage move applied without a human, for either direction.
    *
@@ -139,6 +155,20 @@ export function parseRepricingPolicy(raw: string | null | undefined): RepricingP
   const floor = asFiniteNumber(decoded.floorCents);
   if (floor !== undefined && floor >= 0) policy.floorCents = Math.round(floor);
 
+  if (Array.isArray(decoded.rarityFloors)) {
+    const floors = new Map<string, RarityFloor>();
+    for (const entry of decoded.rarityFloors.slice(0, MAX_RARITY_FLOORS)) {
+      if (!isPlainObject(entry) || typeof entry.rarity !== 'string') continue;
+      const rarity = entry.rarity.trim();
+      const cents = asFiniteNumber(entry.floorCents);
+      if (!rarity || rarity.length > MAX_RARITY_LENGTH || cents === undefined || cents < 0) {
+        continue;
+      }
+      floors.set(rarityKey(rarity), { rarity, floorCents: Math.round(cents) });
+    }
+    if (floors.size > 0) policy.rarityFloors = [...floors.values()];
+  }
+
   const autoPct = asFiniteNumber(decoded.autoApplyMaxPct);
   if (autoPct !== undefined && autoPct >= 0) policy.autoApplyMaxPct = autoPct;
 
@@ -161,6 +191,7 @@ export function encodeRepricingPolicy(policy: RepricingPolicy): string {
   if (policy.conditionPercents !== undefined) stored.conditionPercents = policy.conditionPercents;
   if (policy.rounding !== undefined) stored.rounding = policy.rounding;
   if (policy.floorCents !== undefined) stored.floorCents = policy.floorCents;
+  if (policy.rarityFloors !== undefined) stored.rarityFloors = policy.rarityFloors;
   if (policy.autoApplyMaxPct !== undefined) stored.autoApplyMaxPct = policy.autoApplyMaxPct;
   if (policy.autoApplyMaxUpPct !== undefined) stored.autoApplyMaxUpPct = policy.autoApplyMaxUpPct;
   if (policy.autoApplyMaxDownPct !== undefined) {
@@ -181,6 +212,17 @@ export function isRepricingActive(policy: RepricingPolicy): boolean {
 }
 
 /**
+ * The minimum for a card: its rarity's own where one is set, else the general
+ * one. The whole name must match, so "Rare" says nothing about "Ultra Rare".
+ */
+export function floorFor(policy: RepricingPolicy, rarity?: string | null): number | undefined {
+  const own = rarity
+    ? policy.rarityFloors?.find((f) => rarityKey(f.rarity) === rarityKey(rarity))
+    : undefined;
+  return own ? own.floorCents : policy.floorCents;
+}
+
+/**
  * What the policy says this SKU should sell for, in cents.
  *
  * Undefined when the policy has nothing to say — condition not declared, or
@@ -190,6 +232,7 @@ export function targetPrice(
   policy: RepricingPolicy,
   condition: string,
   marketCents: number,
+  rarity?: string | null,
 ): number | undefined {
   const percent = policy.conditionPercents?.[condition];
   if (percent === undefined) return undefined;
@@ -199,9 +242,8 @@ export function targetPrice(
 
   if (policy.rounding === '99') cents = roundTo99(cents);
 
-  if (policy.floorCents !== undefined && cents < policy.floorCents) {
-    cents = policy.floorCents;
-  }
+  const floor = floorFor(policy, rarity);
+  if (floor !== undefined && cents < floor) cents = floor;
 
   return cents > 0 ? cents : undefined;
 }
@@ -286,12 +328,15 @@ export function describeBasis(
   policy: RepricingPolicy,
   condition: string,
   marketCents: number,
+  rarity?: string | null,
 ): string {
   const percent = policy.conditionPercents?.[condition];
   const parts = [`${condition} at ${percent ?? '?'}% of market $${(marketCents / 100).toFixed(2)}`];
   if (policy.rounding === '99') parts.push('rounded to .99');
-  if (policy.floorCents !== undefined) {
-    parts.push(`floor $${(policy.floorCents / 100).toFixed(2)}`);
+  const floor = floorFor(policy, rarity);
+  if (floor !== undefined) {
+    const own = floor !== policy.floorCents && rarity ? ` for ${rarity}` : '';
+    parts.push(`floor $${(floor / 100).toFixed(2)}${own}`);
   }
   return parts.join(', ');
 }

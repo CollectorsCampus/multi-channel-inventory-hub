@@ -90,6 +90,12 @@ export interface CatalogCandidate {
    * detection runs on. Only ever unique within a set; never treat it as an id.
    */
   collectorNumber?: string;
+
+  /**
+   * The rarity as the source names it ("Double Rare", "SR"), where it
+   * publishes one. Verbatim: an operator's pricing rule is matched on it.
+   */
+  rarity?: string;
 }
 
 /**

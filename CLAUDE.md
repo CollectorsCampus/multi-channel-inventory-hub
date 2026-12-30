@@ -503,10 +503,9 @@ Two things about the shape of the data, both of which cost time to work out:
   "Mega Evolution" matches only the three literal `Mega Evolution` groups and leaves the
   sub-sets unmatched, which reads like a failure and is not. **Match each sub-set by its
   own name.**
-- **Shopify titles carry a ` - Default Title` suffix** on single-variant products, which
-  `splitChannelTitle` cannot strip because it is not a condition. Containment matching
-  absorbs it, so it does no harm today — but it is why nothing here will ever match on a
-  whole-string comparison.
+- **Shopify titles carry a ` - Default Title` suffix** on single-variant products.
+  `splitChannelTitle` could not strip it, so no such listing could match a name exactly;
+  since 2026-12-30 it takes the placeholder off first.
 
 **Progress: 139 allocations, all sealed Pokémon**, up from 3. Every one is a distinct listing
 and a distinct inventory item, all priced, `listedQuantity` 0, and the ledger still holds a
@@ -1628,8 +1627,8 @@ is the operator's call, not a verification step.
 None. Everything through **#239** is on `main` and released as **v0.16.19**, which has no
 migration: the listing-rule back-fill has "Apply to all", a background run over every listing on a
 channel (`listings/listing-rules-run.service.ts`; the same plan/progress settings-row shape as the
-whole-game ingest, operator-started only, tested with a faked connector, not yet run on the live
-store). 0.16.18 let a Shopify channel's new-listing rules draft a tag rule for every held set that
+whole-game ingest, operator-started only; the operator ran it on the live store 2026-12-30 and it
+works). 0.16.18 let a Shopify channel's new-listing rules draft a tag rule for every held set that
 has none (`listings/set-tag-drafts.ts`; a proposal the operator reviews and saves, so the hub
 still never applies a tag it made up). 0.16.17 gave Inventory a select-all checkbox and a page number box, and hub matches in the
 export comparison show condition, printing, language and number. 0.16.16 added background

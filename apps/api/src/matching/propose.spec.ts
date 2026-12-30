@@ -32,6 +32,17 @@ const target = (overrides: Partial<MatchTarget> = {}): MatchTarget => ({
   ...overrides,
 });
 
+describe('a single-variant Shopify title', () => {
+  it('is read without the placeholder, with or without a condition before it', () => {
+    expect(splitChannelTitle('Surging Sparks Booster Pack - Default Title')).toEqual({
+      productName: 'Surging Sparks Booster Pack',
+    });
+    expect(splitChannelTitle('Commander - Star Trek - Default Title')).toEqual({
+      productName: 'Commander - Star Trek',
+    });
+  });
+});
+
 describe('normalizeTitle', () => {
   it('ignores case and punctuation', () => {
     expect(normalizeTitle('U.S.S. Enterprise-D, Galaxy-Class')).toBe(

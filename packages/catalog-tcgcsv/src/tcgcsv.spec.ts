@@ -227,6 +227,10 @@ describe('toCandidates', () => {
     expect(enterprise?.printings).toHaveLength(2);
   });
 
+  it('carries the rarity as the source spells it', () => {
+    expect(candidates().some((c) => c.rarity === 'U')).toBe(true);
+  });
+
   it('prefers the non-foil price, matching the Scryfall source', () => {
     const enterprise = candidates().find((c) => c.sourceId === '706191');
 

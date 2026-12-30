@@ -7,6 +7,7 @@ import { AlertsService } from '../sync/alerts.service';
 import {
   classifyChange,
   describeBasis,
+  floorFor,
   isRepricingActive,
   parseRepricingPolicy,
   targetPrice,
@@ -126,8 +127,10 @@ export class RepriceService {
     // "which source prices this card" would diverge the first time either
     // changed — the sweep then arguing with the price an allocation was created
     // at, a night after it was created.
-    const { prices, problems } = await this.marketPrices.fetchPrices(catalogItems);
+    const { prices, rarities, problems } = await this.marketPrices.fetchPrices(catalogItems);
     report.problems.push(...problems);
+    // Before repricing, which keys minimums on it.
+    await this.recordRarities(items, rarities);
     report.pricesRecorded = await this.recordPrices(prices);
 
     await this.reprice(items, prices, report);
@@ -138,6 +141,21 @@ export class RepriceService {
         `${report.problems.length} problem(s).`,
     );
     return report;
+  }
+
+  /** The rarities of what is on a channel, for the minimums form to offer. */
+  async listRarities(): Promise<Array<{ rarity: string; game: string | null; items: number }>> {
+    const rows = await this.prisma.catalogItem.groupBy({
+      by: ['rarity', 'game'],
+      where: {
+        rarity: { not: null },
+        skus: { some: { inventory: { is: { allocations: { some: {} } } } } },
+      },
+      _count: { _all: true },
+    });
+    return rows
+      .map((row) => ({ rarity: row.rarity!, game: row.game, items: row._count._all }))
+      .sort((a, b) => b.items - a.items);
   }
 
   /** Pending proposals, named for a human. */
@@ -244,6 +262,7 @@ export class RepriceService {
                 id: true,
                 game: true,
                 setName: true,
+                rarity: true,
                 externalRefs: { select: { source: true, externalId: true } },
               },
             },
@@ -261,10 +280,30 @@ export class RepriceService {
     });
   }
 
-  /**
-   * Current market figures per catalog item and printing, from the first
-   * priced source each item carries a ref for.
-   */
+  /** Fill in rarities not yet known, on the rows and in what was just loaded. */
+  private async recordRarities(
+    items: Awaited<ReturnType<RepriceService['loadAllocatedItems']>>,
+    rarities: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    const missing = new Map<string, Set<string>>();
+    for (const item of items) {
+      const catalogItem = item.sku.catalogItem;
+      const rarity = rarities.get(catalogItem.id);
+      if (!rarity || catalogItem.rarity) continue;
+      catalogItem.rarity = rarity;
+      missing.set(rarity, (missing.get(rarity) ?? new Set()).add(catalogItem.id));
+    }
+    for (const [rarity, ids] of missing) {
+      const all = [...ids];
+      for (let at = 0; at < all.length; at += 500) {
+        await this.prisma.catalogItem.updateMany({
+          where: { id: { in: all.slice(at, at + 500) }, rarity: null },
+          data: { rarity },
+        });
+      }
+    }
+  }
+
   /** Persist the latest figures, keeping the previous for was/now display. */
   private async recordPrices(prices: ItemPrices): Promise<number> {
     const fetchedAt = new Date();
@@ -328,56 +367,62 @@ export class RepriceService {
           continue;
         }
 
+        const rarity = item.sku.catalogItem.rarity;
         // No market figure for this exact printing means nothing to say —
         // never a fallback to another printing's number.
         const target = market
-          ? targetPrice(channel.policy, item.sku.condition, market.cents)
+          ? targetPrice(channel.policy, item.sku.condition, market.cents, rarity)
           : undefined;
         if (target === undefined) {
           await this.prisma.repriceProposal.deleteMany({ where: { allocationId: allocation.id } });
           continue;
         }
 
-        const { action } = classifyChange(channel.policy, allocation.price, target);
+        // A price under its minimum goes up to it at once: that figure is one
+        // the operator typed, not one the market moved to. Whatever the market
+        // asks above the minimum is then judged like any other change.
+        const floor = floorFor(channel.policy, rarity);
+        const current = allocation.price;
+        const lifted = floor !== undefined && current !== null && current > 0 && current < floor;
+        const { action } = classifyChange(channel.policy, lifted ? floor : current, target);
+        const write = action === 'auto' ? target : lifted ? floor : undefined;
+        const price = write ?? current;
 
-        if (action === 'skip') {
-          await this.prisma.repriceProposal.deleteMany({ where: { allocationId: allocation.id } });
-          continue;
-        }
-
-        if (action === 'auto') {
+        if (write !== undefined) {
           try {
             await this.applyPrice(
               allocation.id,
               allocation.channelInstanceId,
               channel.connectorKey,
-              target,
+              write,
             );
-            await this.prisma.repriceProposal.deleteMany({
-              where: { allocationId: allocation.id },
-            });
             report.autoApplied += 1;
           } catch (error) {
             report.problems.push(
               `Auto-apply for allocation ${allocation.id}: ${(error as Error).message}`,
             );
+            continue;
           }
+        }
+
+        if (action !== 'review') {
+          await this.prisma.repriceProposal.deleteMany({ where: { allocationId: allocation.id } });
           continue;
         }
 
-        const basis = describeBasis(channel.policy, item.sku.condition, market!.cents);
+        const basis = describeBasis(channel.policy, item.sku.condition, market!.cents, rarity);
         await this.prisma.repriceProposal.upsert({
           where: { allocationId: allocation.id },
           create: {
             allocationId: allocation.id,
-            currentPrice: allocation.price,
+            currentPrice: price,
             proposedPrice: target,
             marketPrice: market!.cents,
             source: market!.source,
             basis,
           },
           update: {
-            currentPrice: allocation.price,
+            currentPrice: price,
             proposedPrice: target,
             marketPrice: market!.cents,
             source: market!.source,

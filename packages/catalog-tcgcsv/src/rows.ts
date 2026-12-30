@@ -274,6 +274,8 @@ export function toCandidates(
     // exactly what "tidying" would introduce.
     const number = (first.extended.extNumber ?? '').trim();
     if (number) candidate.collectorNumber = number;
+    const rarity = (first.extended.extRarity ?? '').trim();
+    if (rarity) candidate.rarity = rarity;
     if (marketPrice !== undefined) candidate.marketPrice = marketPrice;
     if (Object.keys(pricesByPrinting).length > 0) candidate.pricesByPrinting = pricesByPrinting;
     if (printings.length > 0) candidate.printings = printings;

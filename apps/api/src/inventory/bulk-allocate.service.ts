@@ -209,6 +209,7 @@ export class BulkAllocateService {
                 name: true,
                 game: true,
                 setName: true,
+                rarity: true,
                 externalRefs: { select: { source: true, externalId: true } },
                 marketPrices: {
                   select: { source: true, printing: true, price: true },
@@ -239,7 +240,7 @@ export class BulkAllocateService {
     const live =
       unstored.size > 0 && this.marketPrices.hasPricedSource()
         ? await this.marketPrices.fetchPrices(unstored)
-        : { prices: new Map(), problems: [] };
+        : { prices: new Map(), rarities: new Map<string, string>(), problems: [] };
 
     const rows = items.map((item): BulkAllocationRow => {
       const { sku } = item;
@@ -284,7 +285,8 @@ export class BulkAllocateService {
         };
       }
 
-      const price = targetPrice(policy, sku.condition, figure.price);
+      const rarity = sku.catalogItem.rarity ?? live.rarities.get(sku.catalogItem.id);
+      const price = targetPrice(policy, sku.condition, figure.price, rarity);
       if (price === undefined) {
         return {
           ...base,

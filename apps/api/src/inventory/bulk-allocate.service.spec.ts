@@ -102,7 +102,7 @@ function fakeMarketPrices(liveFigures: Record<string, Record<string, number>> = 
           ),
         ]),
       );
-      return { prices, problems: [] };
+      return { prices, rarities: new Map<string, string>(), problems: [] };
     },
   };
   return { marketPrices, fetched };

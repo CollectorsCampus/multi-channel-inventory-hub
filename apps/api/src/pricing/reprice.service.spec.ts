@@ -38,7 +38,7 @@ const POLICY: RepricingPolicy = {
   autoApplyMaxPct: 10,
 };
 
-function fakeTcgcsv(prices: Record<string, number>): CatalogSource {
+function fakeTcgcsv(prices: Record<string, number>, rarity?: string): CatalogSource {
   return {
     key: 'tcgcsv',
     displayName: 'tcgcsv',
@@ -55,6 +55,7 @@ function fakeTcgcsv(prices: Record<string, number>): CatalogSource {
           name: 'Pikachu ex',
           externalIds: { tcgcsv: TCGCSV_ID, tcgplayer: TCGCSV_ID },
           pricesByPrinting: prices,
+          ...(rarity ? { rarity } : {}),
         },
       ];
     },
@@ -238,6 +239,46 @@ describeDb('RepriceService', () => {
    * between sources reads as five problems about cards that were priced a
    * moment later.
    */
+  it('learns a card’s rarity and holds it to that rarity’s minimum', async () => {
+    const { catalogItemId, allocationId } = await seed({
+      price: 24,
+      policy: { ...POLICY, rarityFloors: [{ rarity: 'Double Rare', floorCents: 99 }] },
+    });
+    service = buildService(fakeTcgcsv({ NORMAL: 30 }, 'Double Rare'));
+
+    const report = await service.sweep();
+
+    // A fourfold rise, past the 10% line, and applied all the same.
+    expect(report).toMatchObject({ autoApplied: 1, proposed: 0 });
+    const allocation = await prisma.channelAllocation.findUniqueOrThrow({
+      where: { id: allocationId },
+    });
+    expect(allocation.price).toBe(99);
+    const item = await prisma.catalogItem.findUniqueOrThrow({ where: { id: catalogItemId } });
+    expect(item.rarity).toBe('Double Rare');
+    expect(await service.listRarities()).toEqual([
+      { rarity: 'Double Rare', game: 'Pokemon', items: 1 },
+    ]);
+  });
+
+  it('meets the minimum at once and holds only the market’s jump above it', async () => {
+    const { allocationId } = await seed({
+      price: 24,
+      policy: { ...POLICY, rarityFloors: [{ rarity: 'Ultra Rare', floorCents: 99 }] },
+    });
+    service = buildService(fakeTcgcsv({ NORMAL: 207 }, 'Ultra Rare'));
+
+    const report = await service.sweep();
+
+    expect(report).toMatchObject({ autoApplied: 1, proposed: 1 });
+    const allocation = await prisma.channelAllocation.findUniqueOrThrow({
+      where: { id: allocationId },
+    });
+    expect(allocation.price).toBe(99);
+    const proposal = await prisma.repriceProposal.findUniqueOrThrow({ where: { allocationId } });
+    expect(proposal).toMatchObject({ currentPrice: 99, proposedPrice: 207 });
+  });
+
   describe('a set one source cannot name', () => {
     it('says nothing when a later source prices the item anyway', async () => {
       const { catalogItemId } = await seed({ scryfallId: 'scry-1' });

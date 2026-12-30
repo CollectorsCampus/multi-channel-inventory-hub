@@ -193,10 +193,14 @@ export function splitChannelTitle(title: string): {
   /** The trailing condition/finish text, when there was any. */
   qualifier?: string;
 } {
+  // Shopify calls the only variant of a product "Default Title". It says nothing
+  // about the product, and left on it stops any name from matching exactly.
+  const named = title.replace(/\s+-\s+Default Title\s*$/i, '');
+
   // Shopify's `displayName` joins product and variant with " - ", and so do most
   // hand-written titles.
-  const parts = title.split(/\s+-\s+/);
-  if (parts.length < 2) return { productName: title.trim() };
+  const parts = named.split(/\s+-\s+/);
+  if (parts.length < 2) return { productName: named.trim() };
 
   // The qualifier can itself contain " - ": the condition grammar is
   // `<condition>[ <edition>][ <finish>][ - <language>]`, so "Near Mint Holofoil
@@ -217,7 +221,7 @@ export function splitChannelTitle(title: string): {
   // Nothing in the tail is a condition. "Commander - Star Trek" and "Star Trek -
   // Play Booster Display" keep their full names, which is the whole reason this
   // is a search rather than an unconditional split.
-  return { productName: title.trim() };
+  return { productName: named.trim() };
 }
 
 /**

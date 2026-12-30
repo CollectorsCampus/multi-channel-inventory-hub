@@ -41,6 +41,7 @@ import { SKU_CONDITIONS } from '../constants';
 import {
   useApplyProposal,
   useDismissProposal,
+  useRarities,
   useRepriceProposals,
   useRepriceSweep,
 } from '../api/pricing';
@@ -1917,6 +1918,13 @@ function Repricing({ channel }: { channel: Channel }) {
       : '',
   );
   const [inStockOnly, setInStockOnly] = useState(stored.inStockOnly ?? false);
+  const [minimums, setMinimums] = useState(() =>
+    (stored.rarityFloors ?? []).map((f) => ({
+      rarity: f.rarity,
+      price: (f.floorCents / 100).toFixed(2),
+    })),
+  );
+  const rarities = useRarities(channel.capabilities.includes('listing.price'));
 
   const proposals = useRepriceProposals(channel.capabilities.includes('listing.price'));
   const mine = (proposals.data ?? []).filter((p) => p.channelInstanceId === channel.id);
@@ -1940,10 +1948,17 @@ function Repricing({ channel }: { channel: Channel }) {
         ...(floor.trim() !== '' ? { floorCents: Math.round(Number(floor) * 100) } : {}),
         ...(autoUpPct.trim() !== '' ? { autoApplyMaxUpPct: Number(autoUpPct) } : {}),
         ...(autoDownPct.trim() !== '' ? { autoApplyMaxDownPct: Number(autoDownPct) } : {}),
+        ...(stored.minDeltaCents !== undefined ? { minDeltaCents: stored.minDeltaCents } : {}),
+        rarityFloors: minimums
+          .filter((m) => m.rarity.trim() !== '' && m.price.trim() !== '')
+          .map((m) => ({ rarity: m.rarity.trim(), floorCents: Math.round(Number(m.price) * 100) })),
         inStockOnly,
       },
     });
   };
+
+  const setMinimum = (at: number, change: { rarity?: string; price?: string }) =>
+    setMinimums(minimums.map((m, i) => (i === at ? { ...m, ...change } : m)));
 
   return (
     // The reprice_review alert on the Activity page links straight here, so
@@ -1991,6 +2006,60 @@ function Repricing({ channel }: { channel: Channel }) {
           ))}
         </tbody>
       </table>
+
+      <h4>Minimum price by rarity</h4>
+      <p className="field-hint">
+        Replaces the general floor below for cards of that rarity. A price under its minimum is
+        raised to it on the next sweep without waiting for review.
+      </p>
+      {minimums.map((minimum, at) => (
+        <div className="inline-form" key={at}>
+          <input
+            list={`rarities-${channel.id}`}
+            placeholder="Rarity, e.g. Ultra Rare"
+            aria-label="Rarity"
+            value={minimum.rarity}
+            onChange={(e) => setMinimum(at, { rarity: e.target.value })}
+          />
+          <span className="muted">at least $</span>
+          <input
+            type="number"
+            step="0.01"
+            min={0}
+            aria-label={`Minimum price for ${minimum.rarity || 'this rarity'}`}
+            value={minimum.price}
+            onChange={(e) => setMinimum(at, { price: e.target.value })}
+          />
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => setMinimums(minimums.filter((_, i) => i !== at))}
+          >
+            Remove
+          </button>
+        </div>
+      ))}
+      <datalist id={`rarities-${channel.id}`}>
+        {(rarities.data ?? []).map((r) => (
+          <option key={`${r.game ?? ''} ${r.rarity}`} value={r.rarity}>
+            {r.game ?? 'No game'} · {r.items} card(s)
+          </option>
+        ))}
+      </datalist>
+      <div className="inline-form">
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => setMinimums([...minimums, { rarity: '', price: '' }])}
+        >
+          Add a rarity minimum
+        </button>
+        {rarities.data?.length === 0 && (
+          <span className="field-hint">
+            Rarity names appear here after a sweep. You can also type them.
+          </span>
+        )}
+      </div>
 
       <div className="inline-form">
         <label htmlFor={`rounding-${channel.id}`}>Rounding</label>

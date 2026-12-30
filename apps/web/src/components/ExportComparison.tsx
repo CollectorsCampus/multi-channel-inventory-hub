@@ -1073,6 +1073,15 @@ function linkable(row: CompareRow, candidate: CompareCandidate): boolean {
   return candidate.attribution !== undefined && row.condition !== undefined;
 }
 
+/**
+ * Whether the box at the top of a table may tick a row. A match on the name
+ * alone can be another set's printing, so it is ticked by hand or not at all.
+ * A row the operator picked a product for has had that look already.
+ */
+function bulkTickable(row: CompareRow): boolean {
+  return row.status !== 'proposed' || row.candidates[0]?.evidence === 'name-and-set';
+}
+
 /** Confirmation re-verifies each product with its source; batches keep each request short. */
 const CONFIRM_BATCH = 25;
 
@@ -1136,7 +1145,8 @@ function LinkPicker({
   const setAll = (rows: CompareRow[], on: boolean) => {
     setSelected((prev) => {
       const next = { ...prev };
-      for (const row of selectable(rows)) {
+      // Unticking clears the lot; ticking passes over the weaker matches.
+      for (const row of on ? selectable(rows).filter(bulkTickable) : selectable(rows)) {
         if (on) next[row.externalListingId] = choiceFor(row)!;
         else delete next[row.externalListingId];
       }
@@ -1340,7 +1350,9 @@ function PickTable({
   onPick: (row: CompareRow, index: number) => void;
 }) {
   const ticked = selectable.filter((row) => selected[row.externalListingId] !== undefined).length;
-  const all = selectable.length > 0 && ticked === selectable.length;
+  const bulk = selectable.filter(bulkTickable);
+  const all = bulk.length > 0 && bulk.every((row) => selected[row.externalListingId] !== undefined);
+  const byHand = selectable.length - bulk.length;
 
   return (
     <table className="compact compare-table">
@@ -1350,11 +1362,16 @@ function PickTable({
             <input
               type="checkbox"
               aria-label="Select all in this table"
+              title={
+                byHand > 0
+                  ? `Leaves out ${byHand} matched on name only; tick those one at a time.`
+                  : undefined
+              }
               checked={all}
               ref={(el) => {
                 if (el) el.indeterminate = ticked > 0 && !all;
               }}
-              disabled={disabled || selectable.length === 0}
+              disabled={disabled || (bulk.length === 0 && ticked === 0)}
               onChange={(event) => onAll(event.target.checked)}
             />
           </th>

@@ -5,6 +5,11 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.21] — 2026-12-30
+
+"Sweep now" no longer times out, and the screens use the whole window. No migration and no new
+scope.
+
 ### Changed
 
 - Pages use the full width of the window instead of a column in the middle.

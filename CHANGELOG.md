@@ -5,6 +5,17 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+### Changed
+
+- Pages use the full width of the window instead of a column in the middle.
+- A channel’s tag and custom field rules show 25 at a time, with a filter box.
+
+### Fixed
+
+- "Sweep now" no longer fails with a timeout (such as Cloudflare's error 524) on a store with
+  many listings. The sweep now runs in the background, and the panel shows when it finishes and
+  what it did, the nightly one included.
+
 ## [0.16.20] — 2026-12-30
 
 Minimum prices by rarity. **One migration** (an added column), applied at start-up; no new scope.

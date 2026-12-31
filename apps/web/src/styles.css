@@ -493,6 +493,21 @@ table.compact td {
   padding: 0.3rem 0.5rem;
 }
 
+/* A short table of settings keeps its columns together on a wide window. */
+table.compact.fit {
+  width: auto;
+  min-width: min(28rem, 100%);
+}
+
+/* A rule list keeps one width, so Remove stays put from page to page. */
+table.compact.rules {
+  width: min(60rem, 100%);
+}
+
+table.compact.rules .rule-remove {
+  width: 1%;
+}
+
 /* For a table inside a card, where one long product name would otherwise
    stretch every column past the edge. */
 table.wraps td {
@@ -725,9 +740,9 @@ ul.error {
   min-width: 0;
 }
 
+/* The whole window: these are tables, and a centred column wastes a wide
+   screen and cuts off their last columns. */
 .content {
-  max-width: 72rem;
-  margin: 0 auto;
   padding: 1.5rem 1.25rem 4rem;
 }
 

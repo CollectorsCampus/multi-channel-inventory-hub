@@ -179,7 +179,7 @@ export function CatalogPage() {
                     · {entry.sets.length} set(s), {entry.items} item(s)
                   </span>
                 </summary>
-                <table className="compact">
+                <table className="compact fit">
                   <thead>
                     <tr>
                       <th>Set</th>

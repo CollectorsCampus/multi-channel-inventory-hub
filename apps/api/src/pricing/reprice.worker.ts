@@ -14,11 +14,10 @@ import { RepriceQueue } from '../queue/reprice-queue.service';
 import { RepriceService } from './reprice.service';
 
 /**
- * Runs the unattended repricing sweep.
+ * Runs the repricing sweeps, scheduled and asked for.
  *
  * Thin, like the reconcile worker and for the same reason: all the work is in
- * RepriceService, which the on-demand endpoint calls directly, so the
- * scheduled and manual paths cannot drift apart. Concurrency 1 — two sweeps
+ * RepriceService. Concurrency 1 — two sweeps
  * at once would double the catalog sources' request rate for no gain.
  */
 @Injectable()
@@ -61,6 +60,6 @@ export class RepriceWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   private async process(_job: Job<RepriceJob>): Promise<void> {
-    await this.reprice.sweep();
+    await this.reprice.sweepAndRecord();
   }
 }

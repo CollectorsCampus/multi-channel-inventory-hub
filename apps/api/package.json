@@ -1,6 +1,6 @@
 {
   "name": "@hub/api",
-  "version": "0.16.20",
+  "version": "0.16.21",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {

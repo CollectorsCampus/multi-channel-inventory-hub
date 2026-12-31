@@ -1624,7 +1624,12 @@ is the operator's call, not a verification step.
 
 ### Unmerged work
 
-None. Everything through **#241** is on `main` and released as **v0.16.20**, which adds one
+None. Everything through **#243** is on `main` and released as **v0.16.21** (no migration):
+"Sweep now" runs on the reprice queue instead of inside the request, because a few thousand
+listings outlast Cloudflare's 100 seconds (**do not put slow work back in a request**); pages use
+the full window, as the operator wants; and the tag and custom field rules are paged with a
+filter. The operator was offered Printing, Number, Rarity and Market price columns on Inventory,
+and paging on the repricing review list, and had not answered. 0.16.20 adds one
 column (`catalog_items.rarity`): a channel's repricing rules take a **minimum price by rarity**,
 each replacing the general floor for that rarity. Only tcgcsv supplies rarity, and the sweep fills
 it in for items already on a channel. A price under its minimum is raised without review; what the
@@ -1709,7 +1714,7 @@ added the ingest panel's set filter; 0.16.2 was dependency hygiene only — see 
 2026-12-15" below. The operator runs
 **TCGPlayer Pro with in-store kiosks**, so TCGPlayer is a live sales channel; the Palworld
 game merge was benched but is now unblocked (tcgcsv populated — see the Jurassic Park
-section below). Releases take a **patch** bump each while iterating fast (0.16.21 next).
+section below). Releases take a **patch** bump each while iterating fast (0.16.22 next).
 Earlier notes below describe earlier states and are kept for what they explain.
 
 **Background ingest** (`catalog/catalog-ingest-run.service.ts`, 0.16.16): more than ten sets

@@ -44,10 +44,12 @@ import {
   useRarities,
   useRepriceProposals,
   useRepriceSweep,
+  useSweepStatus,
 } from '../api/pricing';
 import { useLocalSets } from '../api/catalog';
 import { suggestChoice, suggestTag } from '../tagSuggest';
 import { RuleRunPanel } from '../components/RuleRunPanel';
+import { RuleTable } from '../components/RuleTable';
 import { SetTagDrafts } from '../components/SetTagDrafts';
 import { externalLinks } from '../externalLinks';
 import type { TagRule, VendorRule, MetafieldRule } from '../api/channels';
@@ -777,31 +779,22 @@ function ListingDefaults({ channel }: { channel: Channel }) {
         batch comes out correctly tagged.
       </p>
 
-      {rules.length > 0 && (
-        <table className="compact">
-          <tbody>
-            {rules.map((rule, index) => (
-              <tr key={`${rule.match}:${rule.value}:${rule.tag}`}>
-                <td className="muted">{RULE_LABELS[rule.match]}</td>
-                <td>{describeRuleValue(rule)}</td>
-                <td className="muted">→</td>
-                <td>
-                  <span className="chip">{rule.tag}</span>
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() => setRules(rules.filter((_, i) => i !== index))}
-                  >
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <RuleTable
+        rows={rules}
+        textOf={(rule) => `${RULE_LABELS[rule.match]} ${describeRuleValue(rule)} ${rule.tag}`}
+        keyOf={(rule) => `${rule.match}:${rule.value}:${rule.tag}`}
+        cells={(rule) => (
+          <>
+            <td className="muted">{RULE_LABELS[rule.match]}</td>
+            <td>{describeRuleValue(rule)}</td>
+            <td className="muted">→</td>
+            <td>
+              <span className="chip">{rule.tag}</span>
+            </td>
+          </>
+        )}
+        onRemove={(rule) => setRules((current) => current.filter((r) => r !== rule))}
+      />
 
       {suggestions.length > 0 && (
         <>
@@ -926,7 +919,7 @@ function ListingDefaults({ channel }: { channel: Channel }) {
         no rule uses the default.
       </p>
       {games.length > 0 && (
-        <table className="compact">
+        <table className="compact fit">
           <tbody>
             {games.map((g) => (
               <tr key={g}>
@@ -964,33 +957,24 @@ function ListingDefaults({ channel }: { channel: Channel }) {
             store&rsquo;s own vocabulary.
           </p>
 
-          {metafieldRules.length > 0 && (
-            <table className="compact">
-              <tbody>
-                {metafieldRules.map((rule, index) => (
-                  <tr
-                    key={`${rule.match}:${rule.value}:${rule.metafield.key}:${rule.metafield.value}`}
-                  >
-                    <td className="muted">{RULE_LABELS[rule.match]}</td>
-                    <td>{describeRuleValue(rule)}</td>
-                    <td className="muted">→</td>
-                    <td>{labelForMetafield(rule)}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() =>
-                          setMetafieldRules(metafieldRules.filter((_, i) => i !== index))
-                        }
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <RuleTable
+            rows={metafieldRules}
+            textOf={(rule) =>
+              `${RULE_LABELS[rule.match]} ${describeRuleValue(rule)} ${labelForMetafield(rule)}`
+            }
+            keyOf={(rule) =>
+              `${rule.match}:${rule.value}:${rule.metafield.key}:${rule.metafield.value}`
+            }
+            cells={(rule) => (
+              <>
+                <td className="muted">{RULE_LABELS[rule.match]}</td>
+                <td>{describeRuleValue(rule)}</td>
+                <td className="muted">→</td>
+                <td>{labelForMetafield(rule)}</td>
+              </>
+            )}
+            onRemove={(rule) => setMetafieldRules((current) => current.filter((r) => r !== rule))}
+          />
 
           {metafieldSuggestions.length > 0 && (
             <>
@@ -1888,6 +1872,7 @@ function ListingImages({ channel }: { channel: Channel }) {
 function Repricing({ channel }: { channel: Channel }) {
   const update = useUpdateChannel();
   const sweep = useRepriceSweep();
+  const sweepStatus = useSweepStatus(channel.capabilities.includes('listing.price'));
   const apply = useApplyProposal();
   const dismiss = useDismissProposal();
 
@@ -1930,6 +1915,9 @@ function Repricing({ channel }: { channel: Channel }) {
   const mine = (proposals.data ?? []).filter((p) => p.channelInstanceId === channel.id);
 
   if (!channel.capabilities.includes('listing.price')) return null;
+
+  const sweeping = sweep.isPending || (sweepStatus.data?.running ?? false);
+  const last = sweepStatus.data?.last;
 
   const save = () => {
     const conditionPercents: Record<string, number> = {};
@@ -1985,7 +1973,7 @@ function Repricing({ channel }: { channel: Channel }) {
         condition with no percentage is never repriced.
       </p>
 
-      <table className="compact">
+      <table className="compact fit">
         <tbody>
           {SKU_CONDITIONS.map((condition) => (
             <tr key={condition}>
@@ -2126,28 +2114,35 @@ function Repricing({ channel }: { channel: Channel }) {
         <button type="button" onClick={save} disabled={update.isPending}>
           Save
         </button>
-        <button
-          type="button"
-          className="ghost"
-          disabled={sweep.isPending}
-          onClick={() => sweep.mutate()}
-        >
-          {sweep.isPending ? 'Sweeping…' : 'Sweep now'}
+        <button type="button" className="ghost" disabled={sweeping} onClick={() => sweep.mutate()}>
+          {sweeping ? 'Sweeping…' : 'Sweep now'}
         </button>
       </div>
 
-      {sweep.data && (
+      {sweeping && (
         <p className="field-hint">
-          {sweep.data.itemsConsidered} item(s) checked, {sweep.data.pricesRecorded} price(s)
-          recorded, {sweep.data.autoApplied} auto-applied, {sweep.data.proposed} for review
-          {sweep.data.problems.length > 0 && <>, {sweep.data.problems.length} problem(s)</>}.
+          This can take several minutes with many listings. You can leave the page.
         </p>
       )}
-      {sweep.data?.problems.slice(0, 5).map((p) => (
-        <p key={p} className="error">
-          {p}
+      {!sweeping && last?.report && (
+        <p className="field-hint">
+          Last sweep, {new Date(last.finishedAt).toLocaleString()}: {last.report.itemsConsidered}{' '}
+          item(s) checked, {last.report.pricesRecorded} price(s) recorded, {last.report.autoApplied}{' '}
+          auto-applied, {last.report.proposed} for review
+          {last.report.problemCount > 0 && <>, {last.report.problemCount} problem(s)</>}.
         </p>
-      ))}
+      )}
+      {!sweeping &&
+        last?.report?.problems.slice(0, 5).map((p) => (
+          <p key={p} className="error">
+            {p}
+          </p>
+        ))}
+      {!sweeping && last?.error && (
+        <p className="error">
+          Last sweep, {new Date(last.finishedAt).toLocaleString()}, failed: {last.error}
+        </p>
+      )}
 
       {mine.length > 0 && (
         <>

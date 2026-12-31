@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from './client';
 
@@ -61,6 +62,15 @@ export interface SweepReport {
   problems: string[];
 }
 
+export interface SweepStatus {
+  running: boolean;
+  last: {
+    finishedAt: string;
+    report?: SweepReport & { problemCount: number };
+    error?: string;
+  } | null;
+}
+
 const proposalKeys = { list: ['pricing', 'proposals'] as const };
 
 export function useRepriceProposals(enabled: boolean) {
@@ -71,16 +81,38 @@ export function useRepriceProposals(enabled: boolean) {
   });
 }
 
+const sweepKey = ['pricing', 'sweep'] as const;
+
+/**
+ * The sweep runs on the server, so this asks after it while it does. A newly
+ * finished one refetches what it may have changed.
+ */
+export function useSweepStatus(enabled: boolean) {
+  const queryClient = useQueryClient();
+  const status = useQuery({
+    queryKey: sweepKey,
+    queryFn: () => apiFetch<SweepStatus>('/pricing/sweep'),
+    enabled,
+    refetchInterval: (query) => (query.state.data?.running ? 3000 : false),
+  });
+
+  const finishedAt = status.data?.last?.finishedAt;
+  useEffect(() => {
+    if (!finishedAt) return;
+    void queryClient.invalidateQueries({ queryKey: proposalKeys.list });
+    void queryClient.invalidateQueries({ queryKey: ['pricing', 'rarities'] });
+    // Auto-applied prices change allocations the inventory views show.
+    void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+  }, [finishedAt, queryClient]);
+
+  return status;
+}
+
 export function useRepriceSweep() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => apiFetch<SweepReport>('/pricing/sweep', { method: 'POST' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: proposalKeys.list });
-      void queryClient.invalidateQueries({ queryKey: ['pricing', 'rarities'] });
-      // Auto-applied prices change allocations the inventory views show.
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-    },
+    mutationFn: () => apiFetch<SweepStatus>('/pricing/sweep', { method: 'POST' }),
+    onSuccess: (status) => queryClient.setQueryData(sweepKey, status),
   });
 }
 

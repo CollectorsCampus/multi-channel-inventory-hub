@@ -14,6 +14,12 @@ import {
   type RepricingPolicy,
 } from './repricing';
 
+/** Where the last sweep's outcome is kept, for the screen. */
+const LAST_SWEEP_KEY = 'pricing.sweep.last';
+
+/** Problem messages kept from a sweep. All are counted. */
+const KEPT_PROBLEMS = 50;
+
 /** Distinguishes the sweep's review flag from any other source's. */
 const REVIEW_FLAG_SOURCE = 'pricing:sweep';
 
@@ -54,6 +60,13 @@ export interface SweepReport {
   autoApplied: number;
   proposed: number;
   problems: string[];
+}
+
+export interface LastSweep {
+  finishedAt: string;
+  /** Absent where the sweep itself failed. */
+  report?: SweepReport & { problemCount: number };
+  error?: string;
 }
 
 export interface ProposalRow {
@@ -141,6 +154,44 @@ export class RepriceService {
         `${report.problems.length} problem(s).`,
     );
     return report;
+  }
+
+  /**
+   * A sweep nobody is waiting on: the schedule's, or the button's. What came of
+   * it is kept, so the screen can say.
+   */
+  async sweepAndRecord(): Promise<void> {
+    try {
+      const report = await this.sweep();
+      await this.writeLastSweep({
+        finishedAt: new Date().toISOString(),
+        report: {
+          ...report,
+          problems: report.problems.slice(0, KEPT_PROBLEMS),
+          problemCount: report.problems.length,
+        },
+      });
+    } catch (error) {
+      await this.writeLastSweep({
+        finishedAt: new Date().toISOString(),
+        error: (error as Error).message,
+      });
+      throw error;
+    }
+  }
+
+  async lastSweep(): Promise<LastSweep | null> {
+    const row = await this.prisma.setting.findUnique({ where: { key: LAST_SWEEP_KEY } });
+    return row ? (JSON.parse(row.value) as LastSweep) : null;
+  }
+
+  private async writeLastSweep(last: LastSweep): Promise<void> {
+    const value = JSON.stringify(last);
+    await this.prisma.setting.upsert({
+      where: { key: LAST_SWEEP_KEY },
+      create: { key: LAST_SWEEP_KEY, value },
+      update: { value },
+    });
   }
 
   /** The rarities of what is on a channel, for the minimums form to offer. */

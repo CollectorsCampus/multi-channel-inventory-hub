@@ -511,4 +511,30 @@ describeDb('RepriceService', () => {
     });
     expect(allocation.price).toBe(1000);
   });
+
+  it('keeps what a sweep nobody waited on came to', async () => {
+    await prisma.setting.deleteMany({ where: { key: 'pricing.sweep.last' } });
+    await seed({ price: 1000 });
+    service = buildService(fakeTcgcsv({ NORMAL: 2000 }));
+    expect(await service.lastSweep()).toBeNull();
+
+    await service.sweepAndRecord();
+
+    expect((await service.lastSweep())?.report).toMatchObject({
+      itemsConsidered: 1,
+      proposed: 1,
+      problemCount: 0,
+    });
+  });
+
+  it('keeps why a sweep failed, and still fails', async () => {
+    await seed({ price: 1000 });
+    service = buildService(fakeTcgcsv({ NORMAL: 2000 }));
+    vi.spyOn(service, 'sweep').mockRejectedValueOnce(new Error('database went away'));
+
+    await expect(service.sweepAndRecord()).rejects.toThrow('database went away');
+
+    expect((await service.lastSweep())?.error).toBe('database went away');
+    expect((await service.lastSweep())?.report).toBeUndefined();
+  });
 });

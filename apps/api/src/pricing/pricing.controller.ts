@@ -2,14 +2,15 @@ import { Controller, HttpCode, HttpStatus, Param, Post, Get } from '@nestjs/comm
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequireRole } from '../auth/decorators';
 import { CatalogSourceRegistry } from '../catalog/catalog-source-registry.service';
+import { RepriceQueue } from '../queue/reprice-queue.service';
 import { RepriceService, assertPricedSourcesAvailable } from './reprice.service';
 
 /**
  * Repricing (§6-adjacent): market prices in, asking prices out.
  *
- * The sweep runs nightly on its own (`REPRICE_CRON`); the POST here is the
- * on-demand run, synchronous like on-demand reconciliation — an operator
- * pressing the button wants the report, not a job id.
+ * The sweep runs nightly on its own (`REPRICE_CRON`); the POST here asks for
+ * one now. Both run on the queue, not in the request: a few thousand listings
+ * take longer than a proxy waits, and the GET says how it went.
  */
 @ApiTags('pricing')
 @Controller('pricing')
@@ -17,20 +18,30 @@ export class PricingController {
   constructor(
     private readonly reprice: RepriceService,
     private readonly registry: CatalogSourceRegistry,
+    private readonly queue: RepriceQueue,
   ) {}
 
   @Post('sweep')
   @RequireRole('admin')
-  @HttpCode(HttpStatus.OK)
+  @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Pull current market prices and reprice under each channel’s policy, now.',
     description:
       'Fetches prices for every allocated item, auto-applies moves within each channel’s ' +
-      'threshold, and queues the rest for review. The nightly schedule runs the same code.',
+      'threshold, and queues the rest for review. Runs in the background; the nightly ' +
+      'schedule runs the same code.',
   })
-  sweep() {
+  async sweep() {
     assertPricedSourcesAvailable(this.registry);
-    return this.reprice.sweep();
+    await this.queue.enqueueSweepNow();
+    return this.sweepStatus();
+  }
+
+  @Get('sweep')
+  @RequireRole('editor')
+  @ApiOperation({ summary: 'Whether a sweep is running, and how the last one went.' })
+  async sweepStatus() {
+    return { running: await this.queue.isSweeping(), last: await this.reprice.lastSweep() };
   }
 
   @Get('rarities')

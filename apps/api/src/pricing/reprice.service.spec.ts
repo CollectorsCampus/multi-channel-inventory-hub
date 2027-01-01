@@ -90,7 +90,7 @@ function buildService(source: CatalogSource) {
  * tcgcsv that knows a set by a *different* name, beside a scryfall that prices
  * the card. The real shape behind "tcgcsv has no set named Final Fantasy": a
  * Magic card taken in through Scryfall stores Scryfall's spelling, and tcgcsv
- * spells the same set `FINAL FANTASY`.
+ * files the same set under a longer name, `Universes Beyond: ...`.
  */
 function fakeBothSources(options: { scryfallPrice?: number }): CatalogSource[] {
   const tcgcsv = {
@@ -101,7 +101,7 @@ function fakeBothSources(options: { scryfallPrice?: number }): CatalogSource[] {
     },
     async listSets() {
       // Deliberately not 'Test Set' — the divergence under test.
-      return [{ setId: '3:100', name: 'TEST SET', game: 'Pokemon' }];
+      return [{ setId: '3:100', name: 'Universes Beyond: Test Set', game: 'Pokemon' }];
     },
     async fetchSet() {
       return [];

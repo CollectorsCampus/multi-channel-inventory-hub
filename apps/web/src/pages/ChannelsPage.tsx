@@ -2138,6 +2138,16 @@ function Repricing({ channel }: { channel: Channel }) {
             {p}
           </p>
         ))}
+      {!sweeping && (last?.report?.problems.length ?? 0) > 5 && (
+        <details>
+          <summary>Show {last!.report!.problems.length - 5} more</summary>
+          {last!.report!.problems.slice(5).map((p) => (
+            <p key={p} className="error">
+              {p}
+            </p>
+          ))}
+        </details>
+      )}
       {!sweeping && last?.error && (
         <p className="error">
           Last sweep, {new Date(last.finishedAt).toLocaleString()}, failed: {last.error}

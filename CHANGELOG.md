@@ -5,6 +5,18 @@ while it is `0.x`, a minor bump may contain breaking changes, and those are call
 
 ## [Unreleased]
 
+## [0.16.22] — 2027-01-01
+
+The repricing sweep finds sets that other catalogues name without their set code. No migration
+and no new scope.
+
+### Fixed
+
+- The repricing sweep no longer reports `tcgcsv has no set named …` for sets that tcgcsv
+  lists with a code in front, such as "OP07: 500 Years in the Future". Those cards now get a
+  market price, and their rarity minimums apply.
+- A sweep with more than five problems lists the rest under "Show more".
+
 ## [0.16.21] — 2026-12-30
 
 "Sweep now" no longer times out, and the screens use the whole window. No migration and no new
